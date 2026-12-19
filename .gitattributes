@@ -1,0 +1,6 @@
+# Normalise les fins de ligne en LF (indispensable pour scripts/build_ipa.sh sur macOS)
+* text=auto eol=lf
+
+# Binaires
+*.png binary
+*.ipa binary
