@@ -1,0 +1,23 @@
+# macOS
+.DS_Store
+
+# Sorties de build
+build/
+dist/
+DerivedData/
+*.ipa
+
+# Xcode (etat local utilisateur)
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+*.xccheckout
+project.xcworkspace/xcuserdata/
+
+# Windows
+Thumbs.db
+desktop.ini
+
+# Python (serveur local pour transferer l'IPA)
+__pycache__/
+*.pyc

@@ -1,0 +1,52 @@
+name: Build TestPerso IPA
+
+on:
+  push:
+    paths:
+      - "app/**"
+      - "scripts/build_ipa.sh"
+      - ".github/workflows/build-ipa.yml"
+  pull_request:
+    paths:
+      - "app/**"
+      - "scripts/build_ipa.sh"
+      - ".github/workflows/build-ipa.yml"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version marketing (ex. 1.0.1). Vide = valeur du projet."
+        required: false
+        default: ""
+      build_number:
+        description: "Numero de build (ex. 2). Vide = valeur du projet."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  build-ipa:
+    name: Build unsigned IPA
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Build unsigned IPA
+        env:
+          VERSION: ${{ inputs.version }}
+          BUILD_NUMBER: ${{ inputs.build_number }}
+        run: bash scripts/build_ipa.sh
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TestPerso-ipa
+          path: dist/TestPerso.ipa
+          if-no-files-found: error
+          retention-days: 30
