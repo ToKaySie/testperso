@@ -36,6 +36,7 @@ LocalDevVPN (loopback local) ◀──▶ SideStore : signe avec ton Apple ID,
 ```text
 .
 ├─ README.md
+├─ .gitattributes                 # fins de ligne LF (script compatible macOS)
 ├─ docs/
 │  ├─ 01-installation-iphone.md   # iloader, SideStore, LocalDevVPN, premier refresh
 │  ├─ 02-build-ipa.md             # build GitHub Actions ou Mac, transfert, installation

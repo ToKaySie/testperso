@@ -162,8 +162,15 @@ qui signe. Si malgré tout l'installation échoue, vérifier dans l'ordre :
 3. Que l'IPA n'a pas été re-zippé avec un dossier `Payload` imbriqué (ex. `Payload/Payload/...`).
 4. Solutions de repli, par ordre de préférence :
    - signer l'app en **ad-hoc** avant de la zipper :
-     `codesign --force --sign - build/DerivedData/Build/Products/Release-iphoneos/TestPerso.app`
-     puis relancer le packaging ;
+
+     ```bash
+     APP=build/DerivedData/Build/Products/Release-iphoneos/TestPerso.app
+     codesign --force --sign - "$APP"
+     rm -rf build/ipa-staging && mkdir -p build/ipa-staging/Payload
+     cp -R "$APP" build/ipa-staging/Payload/
+     (cd build/ipa-staging && zip -qry ../../dist/TestPerso.ipa Payload)
+     ```
+
    - exporter un IPA signé en **Development** depuis Xcode (avec ton équipe personnelle), puis
      l'installer via SideStore qui le re-signera de toute façon.
 
