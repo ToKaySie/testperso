@@ -18,8 +18,10 @@ Il sert à :
   2FA ne sont jamais journalisés.
 - Le code 2FA est saisi dans une fenêtre Windows locale ouverte par l'outil (ou, à défaut, dans
   `lab/authlab/2fa.txt` qui est supprimé dès sa lecture).
-- Les données de session/certificat sont stockées dans le gestionnaire d'identifiants Windows
-  sous le service `persostore-authlab`.
+- L'état anisette d'authlab est stocké dans le gestionnaire d'identifiants Windows sous le
+  service `persostore-authlab`. Pour la signature, `authlab` réutilise le stockage `iloader`
+  (même clé privée et même certificat que ceux créés par iloader 2.4.5) : aucun nouveau
+  certificat n'est demandé à Apple (compte gratuit limité à 2 certificats).
 
 ## Mise en place
 

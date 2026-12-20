@@ -32,8 +32,12 @@ use rootcause::Report;
 use tracing::Level;
 use tracing_subscriber::FmtSubscriber;
 
-/// Entrees dediees a authlab dans le gestionnaire d'identifiants Windows.
-const STORAGE_SERVICE: &str = "persostore-authlab";
+/// Etat anisette propre a authlab (provisioning independant de celui d'iloader).
+const ANISETTE_STORAGE_SERVICE: &str = "persostore-authlab";
+/// Pour la signature, on reutilise le stockage d'iloader (meme cle privee + certificat
+/// deja emis pour ce compte) afin de ne pas demander un nouveau certificat a Apple.
+const SIDELOAD_STORAGE_SERVICE: &str = "iloader";
+const SIDELOAD_MACHINE_NAME: &str = "iloader";
 
 #[tokio::main]
 async fn main() {
@@ -139,7 +143,7 @@ fn mask_email(email: &str) -> String {
 fn build_provider(url: &str) -> Result<RemoteV3AnisetteProvider, String> {
     RemoteV3AnisetteProvider::new(
         url,
-        Box::new(KeyringStorage::new(STORAGE_SERVICE.to_string())),
+        Box::new(KeyringStorage::new(ANISETTE_STORAGE_SERVICE.to_string())),
         "0".to_string(),
     )
     .map_err(err_dbg)
@@ -234,8 +238,8 @@ async fn cmd_install(ipa_path: PathBuf) -> Result<(), String> {
     .extensions_behavior(ExtensionsBehaviorSelection::Fixed(
         ExtensionsBehavior::ReuseMain,
     ))
-    .storage(Box::new(KeyringStorage::new(STORAGE_SERVICE.to_string())))
-    .machine_name("persostore-authlab".to_string())
+    .storage(Box::new(KeyringStorage::new(SIDELOAD_STORAGE_SERVICE.to_string())))
+    .machine_name(SIDELOAD_MACHINE_NAME.to_string())
     .build();
 
     println!("Signature et installation de {} ...", ipa_path.display());
