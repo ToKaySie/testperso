@@ -7,6 +7,7 @@ struct AgentProfileView: View {
     @AppStorage("agentDescription") private var agentDescription = "Agent personnel de Nathan"
     @AppStorage("agentSymbol") private var agentSymbol = "sparkles"
     @AppStorage("hermesBaseURL") private var hermesBaseURL = ""
+    @AppStorage("orbTransport") private var orbTransport = "adapter"
 
     @State private var hermesAPIKey = ""
     @State private var connectionStatus: String?
@@ -118,6 +119,18 @@ struct AgentProfileView: View {
                     .font(.headline)
             }
 
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Transport")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.orbSecondaryText)
+                    .textCase(.uppercase)
+                Picker("Transport", selection: $orbTransport) {
+                    Text("Adaptateur Orb").tag("adapter")
+                    Text("API Hermes").tag("api")
+                }
+                .pickerStyle(.segmented)
+            }
+
             field(label: "URL du serveur") {
                 TextField("https://hermes.ton-domaine.fr", text: $hermesBaseURL)
                     .textFieldStyle(.plain)
@@ -126,7 +139,7 @@ struct AgentProfileView: View {
                     .autocorrectionDisabled()
             }
 
-            field(label: "Clé API (API_SERVER_KEY)") {
+            field(label: orbTransport == "adapter" ? "Jeton Orb (ORB_TOKEN)" : "Clé API (API_SERVER_KEY)") {
                 SecureField("Coller la clé générée sur le VPS", text: $hermesAPIKey)
                     .textFieldStyle(.plain)
                     .textInputAutocapitalization(.never)
@@ -157,7 +170,9 @@ struct AgentProfileView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            Text("Hermes doit exposer son API server (port 8642) via HTTPS public ou ton VPN WireGuard. La clé reste dans le trousseau iOS, jamais dans le code.")
+            Text(orbTransport == "adapter"
+                ? "L'adaptateur Orb (plugin Hermes, port 8650) doit être installé sur ton VPS et accessible en HTTPS ou via ton VPN WireGuard. Les cron livrés en deliver=orb,telegram arrivent ici, même app fermée (mailbox relevée à l'ouverture). La clé reste dans le trousseau iOS."
+                : "Hermes doit exposer son API server (port 8642) via HTTPS public ou ton VPN WireGuard. La clé reste dans le trousseau iOS, jamais dans le code.")
                 .font(.caption)
                 .foregroundStyle(Color.orbSecondaryText)
                 .fixedSize(horizontal: false, vertical: true)
@@ -185,7 +200,11 @@ struct AgentProfileView: View {
         connectionStatus = nil
         Task {
             do {
-                try await HermesClient(baseURL: baseURL, apiKey: key).checkConnection()
+                if orbTransport == "adapter" {
+                    try await OrbPlatformClient(baseURL: baseURL, token: key).checkConnection()
+                } else {
+                    try await HermesClient(baseURL: baseURL, apiKey: key).checkConnection()
+                }
                 connectionStatus = "Connexion OK ✅ Hermes répond sur \(baseURL.absoluteString). Tu peux discuter avec lui dans Messages."
             } catch {
                 connectionStatus = "Échec : \(error.localizedDescription)"

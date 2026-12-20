@@ -9,6 +9,7 @@ struct ChatView: View {
     @State private var showProfile = LaunchOptions.showProfileInitial
     @State private var showSettings = false
     @State private var isAgentTyping: Bool = LaunchOptions.typingInitial
+    @State private var mailboxCursor: Int = UserDefaults.standard.integer(forKey: "orbMailboxCursor")
     @FocusState private var inputFocused: Bool
 
     var body: some View {
@@ -50,6 +51,7 @@ struct ChatView: View {
             inputBar
         }
         .background(Color.orbBackground.ignoresSafeArea())
+        .task { await mailboxPollingLoop() }
         .sheet(isPresented: $showProfile) {
             AgentProfileView()
         }
@@ -156,10 +158,62 @@ struct ChatView: View {
         draft = ""
         let history = messages
         Task { @MainActor in
-            if let client = HermesClient.configured() {
+            if let orbClient = OrbPlatformClient.configured() {
+                await sendViaAdapter(client: orbClient, text: text, time: time)
+            } else if let client = HermesClient.configured() {
                 await streamReply(client: client, history: history, time: time)
             } else {
                 await demoReply(for: text, time: time)
+            }
+        }
+    }
+
+    private func sendViaAdapter(client: OrbPlatformClient, text: String, time: String) async {
+        isAgentTyping = true
+        let sentCount = messages.count
+        do {
+            try await client.sendMessage(text: text)
+        } catch {
+            isAgentTyping = false
+            messages.append(ChatMessage(
+                text: "Je n'arrive pas à joindre Hermes pour le moment. Vérifie la connexion dans mon profil (… ou 🔐).",
+                isUser: false,
+                time: time
+            ))
+            return
+        }
+        // La réponse arrive via la mailbox (polling). Filet de sécurité : on
+        // coupe la bulle de frappe après 3 minutes sans réponse.
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 180_000_000_000)
+            if isAgentTyping && messages.count == sentCount {
+                isAgentTyping = false
+            }
+        }
+    }
+
+    private func mailboxPollingLoop() async {
+        guard let client = OrbPlatformClient.configured() else { return }
+        while !Task.isCancelled {
+            do {
+                let result = try await client.pollMessages(after: mailboxCursor, waitSeconds: 20)
+                if !result.messages.isEmpty {
+                    let formatter = DateFormatter()
+                    formatter.dateFormat = "HH:mm"
+                    let now = formatter.string(from: Date())
+                    for message in result.messages where message.kind != "typing" && !message.text.isEmpty {
+                        messages.append(ChatMessage(text: message.text, isUser: false, time: now))
+                    }
+                    mailboxCursor = result.cursor
+                    UserDefaults.standard.set(mailboxCursor, forKey: "orbMailboxCursor")
+                    isAgentTyping = false
+                    await client.ack(after: result.cursor)
+                } else if result.cursor != mailboxCursor {
+                    mailboxCursor = result.cursor
+                    UserDefaults.standard.set(mailboxCursor, forKey: "orbMailboxCursor")
+                }
+            } catch {
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
             }
         }
     }

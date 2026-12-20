@@ -39,6 +39,8 @@ struct HermesClient: Sendable {
     }
 
     static func configured() -> HermesClient? {
+        let transport = UserDefaults.standard.string(forKey: "orbTransport") ?? "adapter"
+        guard transport != "adapter" else { return nil }
         let rawBase = UserDefaults.standard.string(forKey: "hermesBaseURL") ?? ""
         guard let baseURL = normalizedBaseURL(rawBase),
               let apiKey = KeychainStore.read(),

@@ -1,0 +1,28 @@
+name: orb
+label: Orb
+kind: platform
+version: 1.0.0
+description: Adaptateur de plateforme Hermes pour l'application iPhone Orb (messagerie directe + livraison des cron jobs).
+author: ToKaySie
+requires_env:
+  - name: ORB_TOKEN
+    description: "Jeton Bearer que l'app Orb présentera (distinct de API_SERVER_KEY)"
+    prompt: "Jeton Orb (ORB_TOKEN)"
+    password: true
+optional_env:
+  - name: ORB_HOME_CHANNEL
+    description: "Chat de livraison par défaut pour deliver=orb (chat_id de l'app, défaut : nathan)"
+    prompt: "Home channel Orb"
+    password: false
+  - name: ORB_ALLOWED_USERS
+    description: "User IDs autorisés (séparés par des virgules, défaut : nathan)"
+    prompt: "Utilisateurs autorisés"
+    password: false
+  - name: ORB_HOST
+    description: "Interface d'écoute du transport Orb (défaut : 127.0.0.1, derrière Caddy ou sur l'IP WireGuard)"
+    prompt: "Host d'écoute Orb"
+    password: false
+  - name: ORB_PORT
+    description: "Port du transport Orb (défaut : 8650)"
+    prompt: "Port Orb"
+    password: false

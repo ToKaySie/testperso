@@ -1,0 +1,72 @@
+# Adaptateur Hermes « orb »
+
+Plateforme Hermes pour l'app iPhone **Orb** : même modèle que Telegram
+(gateway natif, session `agent:main:orb:dm:nathan`, commandes et approbations
+du gateway), avec en plus la **livraison des cron jobs dans Orb**
+(`deliver=orb,telegram`).
+
+## Transport
+
+Le plugin écoute en HTTP **sur le VPS uniquement** (derrière Caddy en HTTPS
+public, sur l'IP WireGuard, ou via un tunnel sortant) :
+
+| Route | Rôle |
+|---|---|
+| `POST /orb/messages` | L'app envoie un message → dispatch vers le gateway Hermes |
+| `GET /orb/messages?after=<seq>&wait=20` | Long-poll : réponses de l'agent + résultats de cron mis en file |
+| `POST /orb/ack` | L'app accuse réception (nettoie la mailbox) |
+| `GET /orb/health` | Contrôle de connexion (auth Bearer requise) |
+
+Authentification : `Authorization: Bearer <ORB_TOKEN>` sur toutes les routes.
+
+La mailbox (`mailbox.json`, à côté de `adapter.py`, surchargeable via
+`ORB_MAILBOX_PATH`) persiste les messages sortants : un cron livré pendant que
+l'app est fermée apparaît dans Orb à la prochaine ouverture.
+
+## Installation sur le VPS
+
+1. Copie le dossier dans le profil Hermes :
+
+```bash
+cp -R orb ~/.hermes/plugins/orb
+hermes plugins enable orb
+```
+
+2. Variables dans `~/.hermes/.env` (jeton généré **sur le VPS**, jamais partagé) :
+
+```bash
+ORB_TOKEN=<openssl rand -hex 32>
+ORB_HOME_CHANNEL=nathan
+ORB_ALLOWED_USERS=nathan
+ORB_HOST=127.0.0.1
+ORB_PORT=8650
+```
+
+3. Redémarre le gateway, puis teste depuis le VPS :
+
+```bash
+curl -s http://127.0.0.1:8650/orb/health -H "Authorization: Bearer $ORB_TOKEN"
+```
+
+4. Expose `/orb/*` via Caddy (HTTPS public) vers `127.0.0.1:8650`, ou lie
+   `ORB_HOST` sur l'IP WireGuard du VPS.
+
+## Cron jobs Orb + Telegram
+
+```bash
+hermes cron create "0 8 * * *" "Brief du matin : météo, emploi du temps du jour et tâches à venir" --name "Brief du matin" --deliver orb,telegram
+```
+
+- `deliver=orb,telegram` : le résultat arrive dans Orb (via la mailbox) **et** sur Telegram.
+- Depuis Orb, l'agent : « Tous les matins à 8h, envoie-moi… » — Hermes crée le job
+  avec `deliver=origin` (plateforme `orb`), résolu via `ORB_HOME_CHANNEL`.
+- Le `standalone_sender_fn` couvre les jobs exécutés hors du processus gateway
+  (`hermes cron run`) : le message est écrit directement dans la mailbox.
+
+## Notes
+
+- L'app iOS ne reçoit les cron results que lorsqu'elle est ouverte/en polling
+  (pas de push APNs en v1 avec compte gratuit) — la mailbox garantit qu'aucun
+  résultat n'est perdu entre-temps.
+- L'ancien client API server d'Orb reste disponible en secours (bascule dans
+  le profil : transport « API Hermes »).
