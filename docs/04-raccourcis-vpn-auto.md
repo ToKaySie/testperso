@@ -38,23 +38,31 @@ Dans l'app **Raccourcis** → onglet **Raccourcis** → **+** :
    - **Refresh All Apps** (chercher « Refresh All Apps » ou « PersoStore » dans les actions) ;
    - **Attendre** : **2** secondes ;
    - **Définir VPN** → *VPN* : **SideStore** → *Opération* : **Déconnecter**.
-3. Teste-le une fois avec le tunnel WireGuard éteint : il doit se connecter, rafraîchir, puis se
-   déconnecter (l'icône VPN apparaît puis disparaît).
+3. **Important** : sur l'action **Refresh All Apps**, touche le chevron bleu **>** puis désactive
+   **« Afficher lors de l'exécution »**. Sinon l'alerte « All apps have been refreshed. » attend un
+   *OK* et bloque les actions suivantes (le VPN reste alors connecté).
+4. Teste-le une fois avec le tunnel WireGuard éteint : il doit se connecter, rafraîchir, puis se
+   déconnecter (l'icône VPN apparaît puis disparaît), sans aucune confirmation.
 
 Déclenchements pratiques : **Siri** (« Dis Siri, Refresh PersoStore »), **icône sur l'écran
 d'accueil**, ou **dos de l'iPhone** (*Réglages > Accessibilité > Toucher > Dos de l'iPhone* →
 double/triple tap → raccourci).
 
-## 2. Automatisation invisible (2×/semaine)
+## 2. Automatisation invisible (03:30 chaque jour)
 
-Dans **Raccourcis** → onglet **Automatisation** → **+** → **Heure du jour** :
+Automatisation déjà configurée sur l'iPhone : **03:30, chaque jour → Refresh PersoStore**, avec
+**Exécuter immédiatement** et **Me prévenir lors de l'exécution** désactivé. Le VPN s'allume ~10 s
+puis s'éteint tout seul, sans notification.
 
-1. Choisis une heure où l'iPhone est branché / en charge (ex. **03:00**).
-2. Répétition : **Chaque semaine** (ex. lundi + jeudi) ou **Tous les jours**.
-3. Choisis **Exécuter immédiatement** (sans confirmation). Si l'option *Notifier lors de
-   l'exécution* est proposée, désactive-la.
-4. Ajoute les **5 mêmes actions** que le raccourci manuel (Connecter → Attendre 5 s → Refresh All
-   Apps → Attendre 2 s → Déconnecter).
+Pour la recréer ou la modifier : **Raccourcis** → onglet **Automatisation** → **+** →
+**Heure de la journée** :
+
+1. Choisis une heure où l'iPhone est branché / en charge (ex. **03:30**).
+2. Répétition : **Tous les jours** (ou **Toutes les semaines** pour 2×/semaine).
+3. Choisis **Exécuter immédiatement** (sans confirmation) et laisse **Me prévenir lors de
+   l'exécution** désactivé.
+4. Sur l'écran des actions, choisis simplement le raccourci **Refresh PersoStore** (section
+   *Mes raccourcis*) — ou ajoute les 5 mêmes actions que le raccourci manuel.
 5. Termine.
 
 L'automatisation tourne ensuite toute seule, sans intervention, et coupe le VPN à la fin.
@@ -76,7 +84,9 @@ L'automatisation tourne ensuite toute seule, sans intervention, et coupe le VPN 
 |---|---|
 | « Impossible d'ouvrir le raccourci Refresh PersoStore » | Le raccourci n'existe pas (ou nom différent) : le créer avec le nom exact ci-dessus. |
 | Le raccourci échoue à « Refresh All Apps » | Session Apple expirée / 2FA demandée / rate-limit 503. Ouvrir PersoStore et appuyer sur le bouton après une pause ; reconnecter l'Apple ID si demandé. |
-| Le VPN reste connecté après l'automatisation | L'action *Déconnecter* n'a pas été atteinte (erreur avant). Couper le tunnel dans WireGuard ou via *Réglages > VPN*. |
+| Le raccourci échoue à « Refresh All Apps » avec `ProfileInstall:` | Corrigé dans le build `0d9c6cd` (re-amorçage du handshake WireGuard/EMProxy quand l'app est réveillée en arrière-plan). Mettre à jour PersoStore si l'erreur réapparaît. |
+| L'alerte « All apps have been refreshed. » reste affichée et le VPN ne se coupe pas | Désactiver **Afficher lors de l'exécution** sur l'action *Refresh All Apps* (chevron bleu **>**). |
+| Le VPN reste connecté après l'automatisation | L'action *Déconnecter* n'a pas été atteinte (erreur avant, ou alerte bloquante). Couper le tunnel dans WireGuard ou via *Réglages > VPN*. |
 | Proton VPN actif à l'heure de l'automatisation | « Connecter SideStore » remplace Proton VPN, puis « Déconnecter » laisse sans VPN. Choisir une heure sans Proton VPN actif. |
 | L'automatisation ne tourne pas iPhone verrouillé | Vérifier *Exécuter immédiatement* ; tester avec un créneau à +2 min. Si l'intent dépasse 27 s, iOS peut demander le premier plan : garder l'heure où l'iPhone est en charge et déverrouillé si possible. |
 | « Délai dépassé » dans l'app | Le pipeline n'a pas répondu en 180 s (souvent Apple 503). Attendre 10–30 min avant de réessayer. |
