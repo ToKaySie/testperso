@@ -41,6 +41,7 @@ LocalDevVPN (loopback local) ◀──▶ SideStore : signe avec ton Apple ID,
 │  ├─ 01-installation-iphone.md   # iloader, SideStore, LocalDevVPN, premier refresh
 │  ├─ 02-build-ipa.md             # build GitHub Actions ou Mac, transfert, installation
 │  └─ 03-routine-maintenance.md   # routine 2x/semaine, dépannage, récupération
+│  └─ 04-raccourcis-vpn-auto.md   # raccourci Refresh PersoStore + automatisation + VPN en veille
 ├─ app/
 │  ├─ TestPerso.xcodeproj/        # projet Xcode (ouvrable sur Mac)
 │  └─ TestPerso/                  # sources SwiftUI, Info.plist, Assets (icône « 7 JOURS »)
