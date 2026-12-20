@@ -7,36 +7,13 @@ struct TasksView: View {
     private var today: Int { OrbCalendar.todayIndex }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("À venir")
-                        .font(.title3.bold())
-                        .padding(.horizontal, 22)
-                    taskCard
-                }
-                .padding(.top, 8)
-                .padding(.bottom, 24)
-            }
+        VStack(alignment: .leading, spacing: 12) {
+            Text("À venir")
+                .font(.title3.bold())
+                .padding(.horizontal, 22)
+            taskCard
         }
-        .background(Color.orbBackground.ignoresSafeArea())
-    }
-
-    private var header: some View {
-        HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Tâches")
-                    .font(.system(size: 34, weight: .bold))
-                Text("Toutes les tâches à venir")
-                    .font(.subheadline)
-                    .foregroundStyle(Color.orbSecondaryText)
-            }
-            Spacer()
-        }
-        .padding(.horizontal, 20)
-        .padding(.top, 10)
-        .padding(.bottom, 10)
+        .padding(.top, 4)
     }
 
     private var taskCard: some View {

@@ -111,7 +111,10 @@ struct ScheduleBlock: Identifiable, Hashable {
         ScheduleBlock(title: "Bases de données", weekday: 2, startHour: 9, startMinute: 0, endHour: 11, endMinute: 0, location: "Salle B12", kind: .cours),
         ScheduleBlock(title: "Anglais", weekday: 3, startHour: 13, startMinute: 30, endHour: 15, endMinute: 30, location: "Salle 108", kind: .td),
         ScheduleBlock(title: "Physique", weekday: 4, startHour: 10, startMinute: 0, endHour: 12, endMinute: 0, location: "Amphi C", kind: .cours),
-        ScheduleBlock(title: "Révisions", weekday: 6, startHour: 10, startMinute: 0, endHour: 12, endMinute: 0, location: "Bibliothèque", kind: .personnel)
+        ScheduleBlock(title: "Travail personnel", weekday: 6, startHour: 9, startMinute: 0, endHour: 10, endMinute: 30, location: "Bibliothèque", kind: .personnel),
+        ScheduleBlock(title: "Révisions", weekday: 6, startHour: 10, startMinute: 30, endHour: 12, endMinute: 0, location: "Bibliothèque", kind: .personnel),
+        ScheduleBlock(title: "Projet personnel", weekday: 6, startHour: 14, startMinute: 0, endHour: 16, endMinute: 0, location: "Maison", kind: .personnel),
+        ScheduleBlock(title: "Sport", weekday: 6, startHour: 17, startMinute: 0, endHour: 18, endMinute: 0, location: "Gymnase", kind: .personnel)
     ]
 }
 
@@ -181,7 +184,20 @@ enum LaunchOptions {
     static var initialTab: Int {
         let args = ProcessInfo.processInfo.arguments
         if let index = args.firstIndex(of: "-tab"), index + 1 < args.count, let value = Int(args[index + 1]) {
-            return min(max(value, 0), 3)
+            return min(max(value, 0), 2)
+        }
+        return 0
+    }
+
+    static var initialSubTab: Int {
+        let args = ProcessInfo.processInfo.arguments
+        if let index = args.firstIndex(of: "-sub"), index + 1 < args.count {
+            switch args[index + 1] {
+            case "1", "taches", "tasks":
+                return 1
+            default:
+                return 0
+            }
         }
         return 0
     }

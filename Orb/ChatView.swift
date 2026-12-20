@@ -59,14 +59,17 @@ struct ChatView: View {
             Button {
                 showProfile = true
             } label: {
-                VStack(spacing: 6) {
-                    OrbAvatar(symbol: agentSymbol, size: 56)
+                VStack(spacing: 2) {
+                    Image(systemName: agentSymbol)
+                        .font(.system(size: 28, weight: .semibold))
+                        .foregroundStyle(Color.orbText)
                     Text(agentName.isEmpty ? "Orb" : agentName)
-                        .font(.headline.weight(.semibold))
-                    HStack(spacing: 5) {
-                        Circle().fill(Color.green).frame(width: 6, height: 6)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.orbText)
+                    HStack(spacing: 4) {
+                        Circle().fill(Color.green).frame(width: 5, height: 5)
                         Text("en ligne")
-                            .font(.caption)
+                            .font(.caption2)
                             .foregroundStyle(Color.orbSecondaryText)
                     }
                 }
@@ -82,8 +85,8 @@ struct ChatView: View {
             .accessibilityLabel("Réglages")
         }
         .padding(.horizontal, 18)
-        .padding(.top, 12)
-        .padding(.bottom, 10)
+        .padding(.top, 6)
+        .padding(.bottom, 2)
     }
 
     private var typingRow: some View {

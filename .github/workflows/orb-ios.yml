@@ -84,19 +84,19 @@ jobs:
           xcrun simctl ui "$UDID" appearance light
           sleep 2
           shot 01-messages-clair -tab 0
-          shot 02-taches-clair -tab 1
-          shot 03-planification-jour-clair -tab 2 -schedule 1
-          shot 04-vault-clair -tab 3
-          shot 08-planification-sans-emploi-temps -tab 2
+          shot 02-planification-aujourdhui-clair -tab 1 -sub 0 -schedule 1
+          shot 03-planification-taches-clair -tab 1 -sub 1
+          shot 04-vault-clair -tab 2
+          shot 08-planification-sans-emploi-temps -tab 1 -sub 0
           shot 09-profil-agent-clair -tab 0 -profile 1
           shot 10-agent-en-train-decrire -tab 0 -typing 1
 
           xcrun simctl ui "$UDID" appearance dark
           sleep 3
           shot 05-messages-sombre -tab 0 -theme sombre
-          shot 06-taches-sombre -tab 1 -theme sombre
-          shot 07-vault-sombre -tab 3 -theme sombre
-          shot 11-planification-jour-sombre -tab 2 -schedule 1 -theme sombre
+          shot 06-planification-taches-sombre -tab 1 -sub 1 -theme sombre
+          shot 07-vault-sombre -tab 2 -theme sombre
+          shot 11-planification-aujourdhui-sombre -tab 1 -sub 0 -schedule 1 -theme sombre
 
           {
             echo "Runtime: $(cat /tmp/runtime.txt | tr '\n' ' ')"

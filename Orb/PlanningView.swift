@@ -1,10 +1,10 @@
 import SwiftUI
 
 struct PlanningView: View {
-    @Binding var events: [PlanEvent]
-    @Binding var scheduleBlocks: [ScheduleBlock]
-
+    @State private var events: [PlanEvent] = PlanEvent.samples
+    @State private var scheduleBlocks: [ScheduleBlock] = ScheduleBlock.samples
     @State private var selectedDay: Int = OrbCalendar.todayIndex
+    @State private var subTab: Int = LaunchOptions.initialSubTab
     @State private var showSchedule: Bool = LaunchOptions.showScheduleInitial
 
     private var today: Int { OrbCalendar.todayIndex }
@@ -14,14 +14,21 @@ struct PlanningView: View {
             header
             ScrollView {
                 VStack(spacing: 16) {
-                    scheduleToggle
-                    dayNavigation
-                    daySection(title: "Routine quotidienne", events: dailyEvents, emptyText: "Aucune routine quotidienne")
-                    if showSchedule {
-                        scheduleDaySection
-                        homeworkDaySection
+                    subTabControl
+
+                    if subTab == 0 {
+                        scheduleToggle
+                        dayNavigation
+                        if showSchedule {
+                            scheduleDaySection
+                        }
+                        daySection(title: "Tâches du jour", events: todayTasks, emptyText: "Aucune tâche prévue — profite !")
+                        if showSchedule {
+                            homeworkDaySection
+                        }
+                    } else {
+                        TasksView(events: events, scheduleBlocks: scheduleBlocks)
                     }
-                    daySection(title: "Tâches du jour", events: nonDailyEvents(for: selectedDay), emptyText: "Aucune tâche prévue — profite !")
                 }
                 .padding(.top, 8)
                 .padding(.bottom, 24)
@@ -30,14 +37,14 @@ struct PlanningView: View {
         .background(Color.orbBackground.ignoresSafeArea())
     }
 
-    // MARK: - En-tête
+    // MARK: - En-tête et sous-onglets
 
     private var header: some View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Planification")
                     .font(.system(size: 34, weight: .bold))
-                Text("Vue quotidienne")
+                Text(subTab == 0 ? "Vue quotidienne" : "Toutes les tâches à venir")
                     .font(.subheadline)
                     .foregroundStyle(Color.orbSecondaryText)
             }
@@ -46,6 +53,35 @@ struct PlanningView: View {
         .padding(.horizontal, 20)
         .padding(.top, 10)
         .padding(.bottom, 10)
+    }
+
+    private var subTabControl: some View {
+        HStack(spacing: 2) {
+            segmentButton(title: "Aujourd'hui", value: 0)
+            segmentButton(title: "Tâches", value: 1)
+        }
+        .padding(3)
+        .background(Color.orbSurfaceElevated, in: Capsule())
+        .overlay(Capsule().strokeBorder(Color.orbSeparator, lineWidth: 0.5))
+        .padding(.horizontal, 18)
+    }
+
+    private func segmentButton(title: String, value: Int) -> some View {
+        let isSelected = subTab == value
+        return Button {
+            withAnimation(.snappy(duration: 0.18)) {
+                subTab = value
+            }
+        } label: {
+            Text(title)
+                .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+                .foregroundStyle(isSelected ? Color.orbBubbleUserText : Color.orbText)
+                .background(isSelected ? Color.orbBubbleUser : Color.clear, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
     }
 
     private var scheduleToggle: some View {
@@ -264,12 +300,9 @@ struct PlanningView: View {
 
     // MARK: - Données
 
-    private var dailyEvents: [PlanEvent] {
-        events.filter { $0.repeatDaily }.sorted { $0.sortValue < $1.sortValue }
-    }
-
-    private func nonDailyEvents(for day: Int) -> [PlanEvent] {
-        events.filter { !$0.repeatDaily && $0.weekday == day }.sorted { $0.sortValue < $1.sortValue }
+    private var todayTasks: [PlanEvent] {
+        events.filter { $0.repeatDaily || $0.weekday == selectedDay }
+            .sorted { $0.sortValue < $1.sortValue }
     }
 
     private func scheduleBlocks(for day: Int) -> [ScheduleBlock] {
