@@ -100,7 +100,7 @@ struct TasksView: View {
             tasks.append(UnifiedTask(
                 id: "event-\(event.id.uuidString)",
                 title: event.title,
-                subtitle: "\(dayLabel) · \(event.timeLabel)",
+                subtitle: dayLabel,
                 timeLabel: event.timeLabel,
                 symbol: event.symbol,
                 sortKey: offset * 1440 + event.hour * 60 + event.minute
@@ -113,7 +113,7 @@ struct TasksView: View {
             tasks.append(UnifiedTask(
                 id: "block-\(block.id.uuidString)",
                 title: block.title,
-                subtitle: "\(OrbCalendar.upcomingLabel(weekday: block.weekday)) · \(block.timeRangeLabel) · \(block.location)",
+                subtitle: "\(OrbCalendar.upcomingLabel(weekday: block.weekday)) · \(block.location)",
                 timeLabel: block.timeRangeLabel,
                 symbol: block.kind.symbol,
                 sortKey: offset * 1440 + minutes
@@ -125,7 +125,7 @@ struct TasksView: View {
             tasks.append(UnifiedTask(
                 id: "homework-\(item.title)-\(item.dueWeekday)",
                 title: item.title,
-                subtitle: "\(item.subject) · à rendre \(item.dueLabel)",
+                subtitle: item.subject,
                 timeLabel: item.dueLabel,
                 symbol: "doc.text.fill",
                 sortKey: offset * 1440 + 18 * 60
