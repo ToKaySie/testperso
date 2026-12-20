@@ -12,24 +12,44 @@ minimaliste, rendu iOS 26 (Liquid Glass).
   simulateur **iOS 26.5 / iPhone 17 Pro**)
 - Release publique : `orb-latest`
   - IPA non signé : `https://github.com/ToKaySie/testperso/releases/download/orb-latest/Orb.ipa`
-  - captures : `01-messages-clair.png` … `07-vault-sombre.png`
+  - captures : `01-messages-clair.png` … `07-vault-sombre.png`,
+    `08-emploi-temps-semaine-clair.png`, `09-emploi-temps-jour-clair.png`,
+    `10-profil-agent-clair.png`, `11-emploi-temps-semaine-sombre.png`
   - `runtime-info.txt`
 
 ## Écrans
 
 1. **Messages** (`ChatView.swift`)
    - Conversation directe avec Orb, sans liste de contacts, style SMS.
-   - Bulles agent gris clair / utilisateur noir en thème clair, inversées en sombre.
+   - En-tête centré : grande photo de profil, nom en dessous, statut « en ligne » avec
+     pastille verte. L'ensemble est cliquable et ouvre la **page de profil** de l'agent
+     (`AgentProfileView.swift`) : nom, sous-titre/statut, description et icône
+     personnalisables, enregistrés localement (`@AppStorage`).
+   - Bulles agent gris clair / utilisateur gris foncé en thème clair, inversées en
+     gris moyens en thème sombre — **aucun noir ni blanc absolu** dans l'app
+     (`Theme.swift` : fonds, surfaces, bulles, textes, contrôles segmentés, pastilles).
+   - Petits boutons « … », « + », « < », « > », œil/copier du Vault : **boutons natifs
+     Liquid Glass iOS 26** (`.glassEffect(.regular.interactive(), in: .circle)` sur les
+     boutons circulaires ; `.buttonStyle(.glass)` sur les boutons pleins larges).
    - Exemples de messages inclus (planning, ajout d'événement, Vault).
    - Champ de saisie + envoi ; réponses simulées selon le mot-clé (planning / vault / autre).
 
 2. **Planification** (`PlanningView.swift`)
-   - Sélecteur **Semaine / Jour**.
+   - Sélecteur **Semaine / Jour** (contrôle gris, sans blanc absolu).
+   - **Emploi du temps optionnel et généraliste** : bouton vitré « Emploi du temps »
+     (activé/optionnel) sous le sélecteur. Quand il est activé :
+     - types génériques de séances : **Cours, TD, TP, Devoir, Examen, Personnel**,
+       avec horaire début–fin et lieu (exemples de démo modifiables/supprimables) ;
+     - vue Semaine : carte « Emploi du temps » par jour + « Devoirs & travaux » ;
+     - vue Jour : section « Emploi du temps » du jour sélectionné ;
+     - bouton **Ajouter** : création d'une séance (titre, type, jour, horaires, lieu),
+       suppression par appui long.
    - Vue Semaine : bande des 7 jours avec pastilles d'événements, planning compact des
      7 jours (tap sur un jour → vue Jour), liste **À venir**.
-   - Vue Jour : navigation jour précédent/suivant, **Routine quotidienne** (événements
-     répétés chaque jour) et **Événements du jour** (appui long → supprimer).
-   - Bouton **+** : ajout d'un événement (titre, heure, jour, option « Chaque jour »).
+   - Vue Jour : navigation jour précédent/suivant (boutons vitrés « < » / « > »),
+     **Routine quotidienne** (événements répétés chaque jour) et **Événements du jour**
+     (appui long → supprimer).
+   - Bouton **+** (vitré) : ajout d'un événement (titre, heure, jour, option « Chaque jour »).
 
 3. **Vault** (`VaultView.swift`)
    - Bandeau « Accès agent IA » : Orb peut consulter/utiliser les accès sur demande.
