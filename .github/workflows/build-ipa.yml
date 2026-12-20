@@ -24,7 +24,7 @@ on:
         default: ""
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-ipa:
@@ -51,3 +51,19 @@ jobs:
           path: dist/TestPerso.ipa
           if-no-files-found: error
           retention-days: 30
+
+      # Release "ipa-latest" : telechargement public direct (sans compte GitHub)
+      # https://github.com/ToKaySie/testperso/releases/download/ipa-latest/TestPerso.ipa
+      - name: Publish IPA to rolling release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view ipa-latest >/dev/null 2>&1; then
+            gh release upload ipa-latest dist/TestPerso.ipa --clobber
+          else
+            gh release create ipa-latest dist/TestPerso.ipa \
+              --title "TestPerso IPA (derniere version)" \
+              --notes "Build automatique de TestPerso.ipa (non signe, a installer via PersoStore / SideStore / iloader)." \
+              --prerelease
+          fi
