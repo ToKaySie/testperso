@@ -181,7 +181,7 @@ enum LaunchOptions {
     static var initialTab: Int {
         let args = ProcessInfo.processInfo.arguments
         if let index = args.firstIndex(of: "-tab"), index + 1 < args.count, let value = Int(args[index + 1]) {
-            return min(max(value, 0), 2)
+            return min(max(value, 0), 3)
         }
         return 0
     }
@@ -208,5 +208,30 @@ enum LaunchOptions {
             return args[index + 1] == "1"
         }
         return false
+    }
+
+    static var typingInitial: Bool {
+        let args = ProcessInfo.processInfo.arguments
+        if let index = args.firstIndex(of: "-typing"), index + 1 < args.count {
+            return args[index + 1] == "1"
+        }
+        return false
+    }
+
+    static var forcedTheme: String? {
+        let args = ProcessInfo.processInfo.arguments
+        guard let index = args.firstIndex(of: "-theme"), index + 1 < args.count else { return nil }
+        switch args[index + 1] {
+        case "sombre", "dark", "1":
+            return "sombre"
+        case "clair", "light", "0":
+            return "clair"
+        default:
+            return nil
+        }
+    }
+
+    static var themeInitial: String {
+        forcedTheme ?? "clair"
     }
 }

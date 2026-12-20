@@ -2,23 +2,26 @@ import SwiftUI
 
 struct ChatView: View {
     @AppStorage("agentName") private var agentName = "Orb"
-    @AppStorage("agentStatus") private var agentStatus = "en ligne"
     @AppStorage("agentSymbol") private var agentSymbol = "sparkles"
 
     @State private var messages: [ChatMessage] = ChatMessage.samples
     @State private var draft = ""
     @State private var showProfile = LaunchOptions.showProfileInitial
+    @State private var showSettings = false
+    @State private var isAgentTyping: Bool = LaunchOptions.typingInitial
     @FocusState private var inputFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
             header
-            Divider().overlay(Color.orbSeparator)
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 10) {
                         ForEach(messages) { message in
                             messageRow(message).id(message.id)
+                        }
+                        if isAgentTyping {
+                            typingRow.id("typing")
                         }
                         Color.clear.frame(height: 1).id("bottom")
                     }
@@ -32,12 +35,22 @@ struct ChatView: View {
                         proxy.scrollTo("bottom", anchor: .bottom)
                     }
                 }
+                .onChange(of: isAgentTyping) { _, typing in
+                    if typing {
+                        withAnimation(.easeOut(duration: 0.2)) {
+                            proxy.scrollTo("typing", anchor: .bottom)
+                        }
+                    }
+                }
             }
             inputBar
         }
         .background(Color.orbBackground.ignoresSafeArea())
         .sheet(isPresented: $showProfile) {
             AgentProfileView()
+        }
+        .sheet(isPresented: $showSettings) {
+            AgentSettingsView()
         }
     }
 
@@ -52,7 +65,7 @@ struct ChatView: View {
                         .font(.headline.weight(.semibold))
                     HStack(spacing: 5) {
                         Circle().fill(Color.green).frame(width: 6, height: 6)
-                        Text(agentStatus.isEmpty ? "en ligne" : agentStatus)
+                        Text("en ligne")
                             .font(.caption)
                             .foregroundStyle(Color.orbSecondaryText)
                     }
@@ -64,14 +77,21 @@ struct ChatView: View {
             .accessibilityLabel("Profil de \(agentName.isEmpty ? "Orb" : agentName)")
 
             OrbHeaderButton(systemName: "ellipsis") {
-                showProfile = true
+                showSettings = true
             }
-            .accessibilityLabel("Plus d'options")
+            .accessibilityLabel("Réglages")
         }
         .padding(.horizontal, 18)
         .padding(.top, 12)
         .padding(.bottom, 10)
-        .background(Color.orbBackground)
+    }
+
+    private var typingRow: some View {
+        HStack {
+            TypingBubble()
+            Spacer(minLength: 46)
+        }
+        .frame(maxWidth: .infinity)
     }
 
     private func messageRow(_ message: ChatMessage) -> some View {
@@ -137,8 +157,38 @@ struct ChatView: View {
             reply = "C'est noté ✅ Je m'en occupe."
         }
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 700_000_000)
+            isAgentTyping = true
+            try? await Task.sleep(nanoseconds: 1_400_000_000)
             messages.append(ChatMessage(text: reply, isUser: false, time: time))
+            isAgentTyping = false
         }
+    }
+}
+
+struct TypingBubble: View {
+    @State private var bobbing = false
+
+    var body: some View {
+        HStack(spacing: 5) {
+            ForEach(0..<3, id: \.self) { index in
+                Circle()
+                    .fill(Color.orbSecondaryText)
+                    .frame(width: 7, height: 7)
+                    .offset(y: bobbing ? -3 : 0)
+                    .opacity(bobbing ? 1 : 0.4)
+                    .animation(
+                        .easeInOut(duration: 0.45)
+                            .repeatForever(autoreverses: true)
+                            .delay(Double(index) * 0.15),
+                        value: bobbing
+                    )
+            }
+        }
+        .padding(.horizontal, 15)
+        .padding(.vertical, 13)
+        .background(Color.orbBubbleAgent, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .shadow(color: Color.orbText.opacity(0.28), radius: 8, x: 0, y: 4)
+        .onAppear { bobbing = true }
+        .accessibilityLabel("Orb est en train d'écrire")
     }
 }

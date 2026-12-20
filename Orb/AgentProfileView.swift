@@ -4,7 +4,6 @@ struct AgentProfileView: View {
     @Environment(\.dismiss) private var dismiss
 
     @AppStorage("agentName") private var agentName = "Orb"
-    @AppStorage("agentStatus") private var agentStatus = "en ligne"
     @AppStorage("agentDescription") private var agentDescription = "Agent personnel de Nathan"
     @AppStorage("agentSymbol") private var agentSymbol = "sparkles"
 
@@ -47,7 +46,7 @@ struct AgentProfileView: View {
                 .font(.title3.weight(.bold))
             HStack(spacing: 5) {
                 Circle().fill(Color.green).frame(width: 6, height: 6)
-                Text(agentStatus.isEmpty ? "en ligne" : agentStatus)
+                Text("en ligne")
                     .font(.subheadline)
                     .foregroundStyle(Color.orbSecondaryText)
             }
@@ -69,11 +68,6 @@ struct AgentProfileView: View {
 
             field(label: "Nom de l'agent") {
                 TextField("Orb", text: $agentName)
-                    .textFieldStyle(.plain)
-            }
-
-            field(label: "Sous-titre") {
-                TextField("en ligne", text: $agentStatus)
                     .textFieldStyle(.plain)
             }
 
