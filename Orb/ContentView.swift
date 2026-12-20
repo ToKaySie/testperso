@@ -15,6 +15,6 @@ struct ContentView: View {
                 .tabItem { Label("Vault", systemImage: "lock.fill") }
                 .tag(2)
         }
-        .tint(.primary)
+        .tint(Color.orbText)
     }
 }

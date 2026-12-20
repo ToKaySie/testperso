@@ -107,7 +107,7 @@ struct VaultView: View {
         return HStack(alignment: .center, spacing: 12) {
             Image(systemName: entry.symbol)
                 .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(.primary)
+                .foregroundStyle(Color.orbText)
                 .frame(width: 42, height: 42)
                 .background(Color.orbSurfaceElevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             VStack(alignment: .leading, spacing: 3) {
@@ -119,7 +119,7 @@ struct VaultView: View {
                     .lineLimit(1)
                 Text(isRevealed ? entry.password : "••••••••••")
                     .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(isRevealed ? Color.primary : Color.orbSecondaryText)
+                    .foregroundStyle(isRevealed ? Color.orbText : Color.orbSecondaryText)
                     .lineLimit(1)
             }
             Spacer(minLength: 4)
@@ -136,9 +136,8 @@ struct VaultView: View {
                     Image(systemName: isRevealed ? "eye.slash" : "eye")
                         .font(.system(size: 13, weight: .semibold))
                         .frame(width: 32, height: 32)
-                        .background(Color.orbSurfaceElevated, in: Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.glass)
                 .accessibilityLabel(isRevealed ? "Masquer" : "Afficher")
 
                 Button {
@@ -154,9 +153,8 @@ struct VaultView: View {
                     Image(systemName: copiedID == entry.id ? "checkmark" : "doc.on.doc")
                         .font(.system(size: 13, weight: .semibold))
                         .frame(width: 32, height: 32)
-                        .background(Color.orbSurfaceElevated, in: Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.glass)
                 .accessibilityLabel("Copier")
             }
         }

@@ -87,12 +87,16 @@ jobs:
           shot 02-planification-semaine-clair -tab 1 -plan week
           shot 03-planification-jour-clair -tab 1 -plan day
           shot 04-vault-clair -tab 2
+          shot 08-emploi-temps-semaine-clair -tab 1 -plan week -schedule 1
+          shot 09-emploi-temps-jour-clair -tab 1 -plan day -schedule 1
+          shot 10-profil-agent-clair -tab 0 -profile 1
 
           xcrun simctl ui "$UDID" appearance dark
           sleep 3
           shot 05-messages-sombre -tab 0
           shot 06-planification-semaine-sombre -tab 1 -plan week
           shot 07-vault-sombre -tab 2
+          shot 11-emploi-temps-semaine-sombre -tab 1 -plan week -schedule 1
 
           {
             echo "Runtime: $(cat /tmp/runtime.txt | tr '\n' ' ')"

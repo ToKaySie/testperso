@@ -1,8 +1,13 @@
 import SwiftUI
 
 struct ChatView: View {
+    @AppStorage("agentName") private var agentName = "Orb"
+    @AppStorage("agentStatus") private var agentStatus = "en ligne"
+    @AppStorage("agentSymbol") private var agentSymbol = "sparkles"
+
     @State private var messages: [ChatMessage] = ChatMessage.samples
     @State private var draft = ""
+    @State private var showProfile = LaunchOptions.showProfileInitial
     @FocusState private var inputFocused: Bool
 
     var body: some View {
@@ -36,26 +41,41 @@ struct ChatView: View {
             inputBar
         }
         .background(Color.orbBackground.ignoresSafeArea())
+        .sheet(isPresented: $showProfile) {
+            AgentProfileView()
+        }
     }
 
     private var header: some View {
-        HStack(spacing: 12) {
-            OrbAvatar(size: 38)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Orb")
-                    .font(.headline.weight(.semibold))
-                HStack(spacing: 5) {
-                    Circle().fill(Color.green).frame(width: 6, height: 6)
-                    Text("Agent IA · en ligne")
-                        .font(.caption)
-                        .foregroundStyle(Color.orbSecondaryText)
+        ZStack(alignment: .topTrailing) {
+            Button {
+                showProfile = true
+            } label: {
+                VStack(spacing: 6) {
+                    OrbAvatar(symbol: agentSymbol, size: 56)
+                    Text(agentName.isEmpty ? "Orb" : agentName)
+                        .font(.headline.weight(.semibold))
+                    HStack(spacing: 5) {
+                        Circle().fill(Color.green).frame(width: 6, height: 6)
+                        Text(agentStatus.isEmpty ? "en ligne" : agentStatus)
+                            .font(.caption)
+                            .foregroundStyle(Color.orbSecondaryText)
+                    }
                 }
+                .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
             }
-            Spacer()
-            OrbHeaderButton(systemName: "ellipsis") { }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Profil de \(agentName.isEmpty ? "Orb" : agentName)")
+
+            OrbHeaderButton(systemName: "ellipsis") {
+                showProfile = true
+            }
+            .accessibilityLabel("Plus d'options")
         }
         .padding(.horizontal, 18)
-        .padding(.vertical, 10)
+        .padding(.top, 12)
+        .padding(.bottom, 10)
         .background(Color.orbBackground)
     }
 
@@ -64,7 +84,7 @@ struct ChatView: View {
             if message.isUser { Spacer(minLength: 46) }
             Text(message.text)
                 .font(.body)
-                .foregroundStyle(message.isUser ? Color.orbBubbleUserText : Color.primary)
+                .foregroundStyle(message.isUser ? Color.orbBubbleUserText : Color.orbText)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
                 .background(
@@ -114,8 +134,8 @@ struct ChatView: View {
         draft = ""
         let lower = text.lowercased()
         let reply: String
-        if lower.contains("planning") || lower.contains("agenda") {
-            reply = "Tu peux voir tout ton planning dans l'onglet Planification 📅"
+        if lower.contains("planning") || lower.contains("agenda") || lower.contains("emploi du temps") || lower.contains("cours") {
+            reply = "Tu peux voir ton planning et ton emploi du temps dans l'onglet Planification 📅"
         } else if lower.contains("mot de passe") || lower.contains("vault") || lower.contains("wifi") || lower.contains("wi‑fi") {
             reply = "Tes accès sont dans le Vault 🔐 Dis-moi lequel tu veux consulter."
         } else {

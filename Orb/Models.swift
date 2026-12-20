@@ -65,6 +65,71 @@ struct VaultEntry: Identifiable, Hashable {
     ]
 }
 
+enum ScheduleKind: String, CaseIterable {
+    case cours = "Cours"
+    case td = "TD"
+    case tp = "TP"
+    case devoir = "Devoir"
+    case examen = "Examen"
+    case personnel = "Personnel"
+
+    var symbol: String {
+        switch self {
+        case .cours: return "book.fill"
+        case .td: return "pencil.and.list.clipboard"
+        case .tp: return "flask.fill"
+        case .devoir: return "doc.text.fill"
+        case .examen: return "checkmark.seal.fill"
+        case .personnel: return "person.fill"
+        }
+    }
+}
+
+struct ScheduleBlock: Identifiable, Hashable {
+    let id = UUID()
+    var title: String
+    var weekday: Int
+    var startHour: Int
+    var startMinute: Int
+    var endHour: Int
+    var endMinute: Int
+    var location: String
+    var kind: ScheduleKind
+
+    var timeRangeLabel: String {
+        String(format: "%02d:%02d – %02d:%02d", startHour, startMinute, endHour, endMinute)
+    }
+
+    var sortValue: Int {
+        startHour * 60 + startMinute
+    }
+
+    static let samples: [ScheduleBlock] = [
+        ScheduleBlock(title: "Algorithmique", weekday: 0, startHour: 8, startMinute: 0, endHour: 10, endMinute: 0, location: "Amphi A", kind: .cours),
+        ScheduleBlock(title: "Mathématiques", weekday: 0, startHour: 10, startMinute: 15, endHour: 12, endMinute: 15, location: "Salle 204", kind: .td),
+        ScheduleBlock(title: "Atelier projet", weekday: 1, startHour: 14, startMinute: 0, endHour: 17, endMinute: 0, location: "Labo 3", kind: .tp),
+        ScheduleBlock(title: "Bases de données", weekday: 2, startHour: 9, startMinute: 0, endHour: 11, endMinute: 0, location: "Salle B12", kind: .cours),
+        ScheduleBlock(title: "Anglais", weekday: 3, startHour: 13, startMinute: 30, endHour: 15, endMinute: 30, location: "Salle 108", kind: .td),
+        ScheduleBlock(title: "Physique", weekday: 4, startHour: 10, startMinute: 0, endHour: 12, endMinute: 0, location: "Amphi C", kind: .cours),
+        ScheduleBlock(title: "Révisions", weekday: 6, startHour: 10, startMinute: 0, endHour: 12, endMinute: 0, location: "Bibliothèque", kind: .personnel)
+    ]
+}
+
+struct HomeworkItem: Identifiable, Hashable {
+    let id = UUID()
+    var title: String
+    var subject: String
+    var dueWeekday: Int
+    var dueLabel: String
+
+    static let samples: [HomeworkItem] = [
+        HomeworkItem(title: "Exercices chapitre 4", subject: "Mathématiques", dueWeekday: 3, dueLabel: "Jeudi · 18:00"),
+        HomeworkItem(title: "Rapport de TP", subject: "Algorithmique", dueWeekday: 4, dueLabel: "Vendredi · 18:00"),
+        HomeworkItem(title: "Lecture guidée", subject: "Anglais", dueWeekday: 0, dueLabel: "Lundi · 09:00"),
+        HomeworkItem(title: "Révisions du contrôle", subject: "Physique", dueWeekday: 1, dueLabel: "Mardi · 20:00")
+    ]
+}
+
 enum PlanningMode: String {
     case week
     case day
@@ -127,5 +192,21 @@ enum LaunchOptions {
             return args[index + 1] == "day" ? .day : .week
         }
         return .week
+    }
+
+    static var showScheduleInitial: Bool {
+        let args = ProcessInfo.processInfo.arguments
+        if let index = args.firstIndex(of: "-schedule"), index + 1 < args.count {
+            return args[index + 1] == "1"
+        }
+        return false
+    }
+
+    static var showProfileInitial: Bool {
+        let args = ProcessInfo.processInfo.arguments
+        if let index = args.firstIndex(of: "-profile"), index + 1 < args.count {
+            return args[index + 1] == "1"
+        }
+        return false
     }
 }
