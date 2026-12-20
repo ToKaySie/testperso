@@ -1,0 +1,123 @@
+name: DemoPerso iOS 26+ build
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build iOS 26+ screenshots + IPA
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Xcode and iOS runtimes
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes
+          xcrun simctl list devicetypes | grep -i iPhone | tail -12
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build simulator app
+        run: |
+          set -euo pipefail
+          xcodebuild -project DemoPerso.xcodeproj -scheme DemoPerso -sdk iphonesimulator -configuration Debug -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+
+      - name: Boot iOS 26+ simulator and capture screenshots
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, subprocess, sys
+          runtimes = json.loads(subprocess.check_output(['xcrun', 'simctl', 'list', 'runtimes', '-j']))['runtimes']
+          avail = [r for r in runtimes if r.get('isAvailable') and (r['version'].startswith('26.') or r['version'].startswith('27.'))]
+          avail.sort(key=lambda r: [int(x) for x in r['version'].split('.')], reverse=True)
+          if not avail:
+              print('No iOS 26+ runtime found', file=sys.stderr)
+              sys.exit(1)
+          rt = avail[0]
+          print('Using runtime:', rt['name'], rt['identifier'])
+          devtypes = json.loads(subprocess.check_output(['xcrun', 'simctl', 'list', 'devicetypes', '-j']))['devicetypes']
+          names = [d['name'] for d in devtypes if d['name'].startswith('iPhone')]
+          preferred = next((n for n in ['iPhone 17 Pro', 'iPhone 17', 'iPhone 16 Pro', 'iPhone 16'] if n in names), names[-1])
+          print('Device type:', preferred)
+          udid = subprocess.check_output(['xcrun', 'simctl', 'create', 'DemoPerso Sim', preferred, rt['identifier']], text=True).strip()
+          print('UDID:', udid)
+          open('/tmp/udid.txt', 'w').write(udid)
+          open('/tmp/runtime.txt', 'w').write(rt['name'] + '\n' + preferred + '\n')
+          PY
+          UDID=$(cat /tmp/udid.txt)
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4
+          xcrun simctl ui "$UDID" appearance light
+          APP=$(find build/Build/Products/Debug-iphonesimulator -maxdepth 1 -name 'DemoPerso.app' | head -1)
+          echo "APP=$APP"
+          xcrun simctl install "$UDID" "$APP"
+          mkdir -p screens
+          for tab in 0 1 2; do
+            xcrun simctl terminate "$UDID" com.perso.demoperso 2>/dev/null || true
+            xcrun simctl launch "$UDID" com.perso.demoperso -tab "$tab"
+            sleep 3
+            case "$tab" in
+              0) name=01-accueil ;;
+              1) name=02-notes ;;
+              2) name=03-reglages ;;
+            esac
+            xcrun simctl io "$UDID" screenshot "screens/$name.png"
+          done
+          xcrun simctl ui "$UDID" appearance dark
+          xcrun simctl terminate "$UDID" com.perso.demoperso 2>/dev/null || true
+          xcrun simctl launch "$UDID" com.perso.demoperso -tab 0
+          sleep 3
+          xcrun simctl io "$UDID" screenshot "screens/04-accueil-sombre.png"
+          {
+            echo "Runtime: $(cat /tmp/runtime.txt | tr '\n' ' ')"
+            echo "Device: $(xcrun simctl list devices | grep -m1 'DemoPerso Sim' || true)"
+            xcodebuild -version
+          } > screens/runtime-info.txt
+          ls -la screens
+
+      - name: Build unsigned device IPA
+        run: |
+          set -euo pipefail
+          xcodebuild -project DemoPerso.xcodeproj -scheme DemoPerso -sdk iphoneos -configuration Release -derivedDataPath build_device CODE_SIGNING_ALLOWED=NO build
+          APP=$(find build_device/Build/Products/Release-iphoneos -maxdepth 1 -name 'DemoPerso.app' | head -1)
+          echo "APP=$APP"
+          rm -rf dist Payload
+          mkdir -p dist Payload
+          cp -R "$APP" Payload/
+          (cd Payload && zip -qry ../dist/DemoPerso.ipa .)
+          ls -la dist
+
+      - name: Upload screenshots and IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DemoPerso-ios26
+          path: |
+            screens/
+            dist/DemoPerso.ipa
+          if-no-files-found: error
+
+      - name: Publish rolling release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if gh release view demo-latest >/dev/null 2>&1; then
+            gh release upload demo-latest screens/*.png screens/runtime-info.txt dist/DemoPerso.ipa --clobber
+          else
+            gh release create demo-latest screens/*.png screens/runtime-info.txt dist/DemoPerso.ipa \
+              --title "DemoPerso (iOS 26+)" \
+              --notes "Captures du vrai iOS Simulator Apple (iOS 26+) et IPA non signé." \
+              --prerelease
+          fi
