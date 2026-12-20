@@ -1,8 +1,8 @@
 # 06 — Orb v1 (SwiftUI iOS 26+)
 
-Orb est une messagerie personnelle avec son agent IA, un onglet Planification et un Vault
-de mots de passe. Thème clair blanc/gris clair, thème sombre noir/gris foncé, interface
-minimaliste, rendu iOS 26 (Liquid Glass).
+Orb est une messagerie personnelle avec son agent IA, un onglet Tâches (tâches globales
+à venir), un onglet Planification quotidienne et un Vault de mots de passe. Interface
+minimaliste en nuances de gris (aucun noir ni blanc absolu), rendu iOS 26 (Liquid Glass).
 
 ## Dépôts et builds
 
@@ -12,46 +12,52 @@ minimaliste, rendu iOS 26 (Liquid Glass).
   simulateur **iOS 26.5 / iPhone 17 Pro**)
 - Release publique : `orb-latest`
   - IPA non signé : `https://github.com/ToKaySie/testperso/releases/download/orb-latest/Orb.ipa`
-  - captures : `01-messages-clair.png` … `07-vault-sombre.png`,
-    `08-emploi-temps-semaine-clair.png`, `09-emploi-temps-jour-clair.png`,
-    `10-profil-agent-clair.png`, `11-emploi-temps-semaine-sombre.png`
+  - captures : `01-messages-clair.png`, `02-taches-clair.png`,
+    `03-planification-jour-clair.png`, `04-vault-clair.png`, `05-messages-sombre.png`,
+    `06-taches-sombre.png`, `07-vault-sombre.png`, `08-planification-sans-emploi-temps.png`,
+    `09-profil-agent-clair.png`, `10-agent-en-train-decrire.png`,
+    `11-planification-jour-sombre.png`
   - `runtime-info.txt`
 
 ## Écrans
 
 1. **Messages** (`ChatView.swift`)
    - Conversation directe avec Orb, sans liste de contacts, style SMS.
-   - En-tête centré : grande photo de profil, nom en dessous, statut « en ligne » avec
-     pastille verte. L'ensemble est cliquable et ouvre la **page de profil** de l'agent
-     (`AgentProfileView.swift`) : nom, sous-titre/statut, description et icône
-     personnalisables, enregistrés localement (`@AppStorage`).
+   - Pas de barre d'en-tête : uniquement la photo de profil centrée, le nom « Orb » en
+     dessous et le sous-titre fixe « en ligne » (pastille verte), comme une conversation
+     iMessage native. Le sous-titre **n'est pas éditable**.
+   - Tap sur le profil → **page de profil** de l'agent (`AgentProfileView.swift`) :
+     nom, description et icône personnalisables, enregistrés localement (`@AppStorage`).
+   - Bouton vitré « … » (haut droite) → **Réglages** (`SettingsView.swift`) contenant
+     uniquement le choix du **thème Clair / Sombre**, appliqué immédiatement à toute l'app
+     (`@AppStorage("orbTheme")` + `preferredColorScheme`).
    - Bulles agent gris clair / utilisateur gris foncé en thème clair, inversées en
      gris moyens en thème sombre — **aucun noir ni blanc absolu** dans l'app
-     (`Theme.swift` : fonds, surfaces, bulles, textes, contrôles segmentés, pastilles).
+     (`Theme.swift` : fonds, surfaces, bulles, textes, contrôles, pastilles).
    - Petits boutons « … », « + », « < », « > », œil/copier du Vault : **boutons natifs
      Liquid Glass iOS 26** (`.glassEffect(.regular.interactive(), in: .circle)` sur les
      boutons circulaires ; `.buttonStyle(.glass)` sur les boutons pleins larges).
+   - **Bulle de frappe** style iMessage quand l'agent écrit : petite étiquette agent avec
+     3 points animés (rebond décalé) et ombre plus marquée que celle des messages.
    - Exemples de messages inclus (planning, ajout d'événement, Vault).
-   - Champ de saisie + envoi ; réponses simulées selon le mot-clé (planning / vault / autre).
+   - Champ de saisie + envoi ; pendant la réponse simulée, la bulle de frappe s'affiche
+     avant la réponse de l'agent.
 
-2. **Planification** (`PlanningView.swift`)
-   - Sélecteur **Semaine / Jour** (contrôle gris, sans blanc absolu).
-   - **Emploi du temps optionnel et généraliste** : bouton vitré « Emploi du temps »
-     (activé/optionnel) sous le sélecteur. Quand il est activé :
-     - types génériques de séances : **Cours, TD, TP, Devoir, Examen, Personnel**,
-       avec horaire début–fin et lieu (exemples de démo modifiables/supprimables) ;
-     - vue Semaine : carte « Emploi du temps » par jour + « Devoirs & travaux » ;
-     - vue Jour : section « Emploi du temps » du jour sélectionné ;
-     - bouton **Ajouter** : création d'une séance (titre, type, jour, horaires, lieu),
-       suppression par appui long.
-   - Vue Semaine : bande des 7 jours avec pastilles d'événements, planning compact des
-     7 jours (tap sur un jour → vue Jour), liste **À venir**.
-   - Vue Jour : navigation jour précédent/suivant (boutons vitrés « < » / « > »),
-     **Routine quotidienne** (événements répétés chaque jour) et **Événements du jour**
-     (appui long → supprimer).
-   - Bouton **+** (vitré) : ajout d'un événement (titre, heure, jour, option « Chaque jour »).
+2. **Tâches** (`TasksView.swift`) — 2ᵉ onglet
+   - Liste **globale de toutes les tâches à venir**, triée chronologiquement à partir
+     d'aujourd'hui : routine quotidienne, événements, séances d'emploi du temps et
+     devoirs/travaux, avec jour relatif (« Aujourd'hui », « Demain », « Lundi »…) et horaire.
 
-3. **Vault** (`VaultView.swift`)
+3. **Planification** (`PlanningView.swift`) — exclusivement quotidienne, sans bouton « + »
+   - Navigation jour précédent/suivant (boutons vitrés « < » / « > ») avec date du jour.
+   - **Routine quotidienne** (événements répétés chaque jour).
+   - **Emploi du temps du jour concerné uniquement** (optionnel, bouton vitré
+     « Emploi du temps » activé/optionnel) : types génériques **Cours, TD, TP,
+     Devoir, Examen, Personnel**, avec horaire début–fin et lieu ; suppression par appui long.
+   - **Devoirs à rendre** ce jour-là uniquement.
+   - **Tâches du jour** en liste (événements du jour sélectionné, appui long → supprimer).
+
+4. **Vault** (`VaultView.swift`)
    - Bandeau « Accès agent IA » : Orb peut consulter/utiliser les accès sur demande.
    - Recherche, cartes d'accès avec identifiant, mot de passe masqué, bouton œil
      (afficher/masquer) et bouton copier (presse-papiers).
@@ -71,7 +77,7 @@ minimaliste, rendu iOS 26 (Liquid Glass).
 
 - **Persistance locale** : SwiftData pour messages/planning, Keychain pour le Vault.
 - **Backend VPS** : API REST/WebSocket vers ton agent (ou pont Telegram), jeton stocké
-  dans le Keychain, streaming des réponses, indicateur « Orb écrit… », file d'attente hors
+  dans le Keychain, streaming des réponses avec la bulle de frappe, file d'attente hors
   ligne, reconnexion automatique.
 - **Vault côté agent** : l'agent ne reçoit un secret que sur demande explicite et avec
   confirmation (Face ID ou alerte), journal d'audit des accès.
