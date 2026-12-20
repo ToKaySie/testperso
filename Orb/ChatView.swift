@@ -17,11 +17,6 @@ struct ChatView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 10) {
-                        Text("Aujourd'hui · 09:41")
-                            .font(.caption2.weight(.medium))
-                            .foregroundStyle(Color.orbSecondaryText)
-                            .padding(.top, 12)
-                            .padding(.bottom, 4)
                         ForEach(messages) { message in
                             messageRow(message).id(message.id)
                         }

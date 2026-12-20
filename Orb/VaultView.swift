@@ -135,9 +135,11 @@ struct VaultView: View {
                 } label: {
                     Image(systemName: isRevealed ? "eye.slash" : "eye")
                         .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Color.orbText)
                         .frame(width: 32, height: 32)
+                        .glassEffect(.regular.interactive(), in: .circle)
                 }
-                .buttonStyle(.glass)
+                .buttonStyle(.plain)
                 .accessibilityLabel(isRevealed ? "Masquer" : "Afficher")
 
                 Button {
@@ -152,9 +154,11 @@ struct VaultView: View {
                 } label: {
                     Image(systemName: copiedID == entry.id ? "checkmark" : "doc.on.doc")
                         .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Color.orbText)
                         .frame(width: 32, height: 32)
+                        .glassEffect(.regular.interactive(), in: .circle)
                 }
-                .buttonStyle(.glass)
+                .buttonStyle(.plain)
                 .accessibilityLabel("Copier")
             }
         }
