@@ -1,0 +1,24 @@
+name: Orb
+options:
+  bundleIdPrefix: com.perso
+  deploymentTarget:
+    iOS: "26.0"
+targets:
+  Orb:
+    type: application
+    platform: iOS
+    sources:
+      - path: Orb
+        excludes:
+          - "Info.plist"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.perso.orb
+        PRODUCT_NAME: Orb
+        INFOPLIST_FILE: Orb/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "5.0"
+        CODE_SIGNING_ALLOWED: NO

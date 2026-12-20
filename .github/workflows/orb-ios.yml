@@ -1,0 +1,125 @@
+name: Orb iOS 26+ build
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build Orb screenshots (iOS 26+) + IPA
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Xcode and iOS runtimes
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build simulator app
+        run: |
+          set -euo pipefail
+          xcodebuild -project Orb.xcodeproj -scheme Orb -sdk iphonesimulator -configuration Debug -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+
+      - name: Boot iOS 26+ simulator and capture screenshots
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, subprocess, sys
+          runtimes = json.loads(subprocess.check_output(['xcrun', 'simctl', 'list', 'runtimes', '-j']))['runtimes']
+          avail = [r for r in runtimes if r.get('isAvailable') and (r['version'].startswith('26.') or r['version'].startswith('27.'))]
+          avail.sort(key=lambda r: [int(x) for x in r['version'].split('.')], reverse=True)
+          if not avail:
+              print('No iOS 26+ runtime found', file=sys.stderr)
+              sys.exit(1)
+          rt = avail[0]
+          print('Using runtime:', rt['name'], rt['identifier'])
+          devtypes = json.loads(subprocess.check_output(['xcrun', 'simctl', 'list', 'devicetypes', '-j']))['devicetypes']
+          names = [d['name'] for d in devtypes if d['name'].startswith('iPhone')]
+          preferred = next((n for n in ['iPhone 17 Pro', 'iPhone 17', 'iPhone 16 Pro', 'iPhone 16'] if n in names), names[-1])
+          print('Device type:', preferred)
+          udid = subprocess.check_output(['xcrun', 'simctl', 'create', 'Orb Sim', preferred, rt['identifier']], text=True).strip()
+          print('UDID:', udid)
+          open('/tmp/udid.txt', 'w').write(udid)
+          open('/tmp/runtime.txt', 'w').write(rt['name'] + '\n' + preferred + '\n')
+          PY
+          UDID=$(cat /tmp/udid.txt)
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4
+          APP=$(find build/Build/Products/Debug-iphonesimulator -maxdepth 1 -name 'Orb.app' | head -1)
+          echo "APP=$APP"
+          xcrun simctl install "$UDID" "$APP"
+          mkdir -p screens
+
+          shot() {
+            local name="$1"; shift
+            xcrun simctl terminate "$UDID" com.perso.orb 2>/dev/null || true
+            xcrun simctl launch "$UDID" com.perso.orb "$@" >/dev/null
+            sleep 3
+            xcrun simctl io "$UDID" screenshot "screens/$name.png"
+          }
+
+          xcrun simctl ui "$UDID" appearance light
+          shot 01-messages-clair -tab 0
+          shot 02-planification-semaine-clair -tab 1 -plan week
+          shot 03-planification-jour-clair -tab 1 -plan day
+          shot 04-vault-clair -tab 2
+
+          xcrun simctl ui "$UDID" appearance dark
+          shot 05-messages-sombre -tab 0
+          shot 06-planification-semaine-sombre -tab 1 -plan week
+          shot 07-vault-sombre -tab 2
+
+          {
+            echo "Runtime: $(cat /tmp/runtime.txt | tr '\n' ' ')"
+            echo "Device: $(xcrun simctl list devices | grep -m1 'Orb Sim' || true)"
+            xcodebuild -version
+          } > screens/runtime-info.txt
+          ls -la screens
+
+      - name: Build unsigned device IPA
+        run: |
+          set -euo pipefail
+          xcodebuild -project Orb.xcodeproj -scheme Orb -sdk iphoneos -configuration Release -derivedDataPath build_device CODE_SIGNING_ALLOWED=NO build
+          APP=$(find build_device/Build/Products/Release-iphoneos -maxdepth 1 -name 'Orb.app' | head -1)
+          echo "APP=$APP"
+          rm -rf dist Payload
+          mkdir -p dist Payload
+          cp -R "$APP" Payload/
+          (cd Payload && zip -qry ../dist/Orb.ipa .)
+          ls -la dist
+
+      - name: Upload screenshots and IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Orb-ios26
+          path: |
+            screens/
+            dist/Orb.ipa
+          if-no-files-found: error
+
+      - name: Publish rolling release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if gh release view orb-latest >/dev/null 2>&1; then
+            gh release upload orb-latest screens/*.png screens/runtime-info.txt dist/Orb.ipa --clobber
+          else
+            gh release create orb-latest screens/*.png screens/runtime-info.txt dist/Orb.ipa \
+              --title "Orb (iOS 26+)" \
+              --notes "Captures du vrai iOS Simulator Apple (iOS 26+) et IPA non signé de l'app Orb." \
+              --prerelease
+          fi
