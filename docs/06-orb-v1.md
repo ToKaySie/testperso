@@ -83,9 +83,9 @@ minimaliste en nuances de gris (aucun noir ni blanc absolu), rendu iOS 26 (Liqui
 ## Pistes v1.1 / backend VPS
 
 - **Persistance locale** : SwiftData pour messages/planning, Keychain pour le Vault.
-- **Backend VPS** : API REST/WebSocket vers ton agent (ou pont Telegram), jeton stocké
-  dans le Keychain, streaming des réponses avec la bulle de frappe, file d'attente hors
-  ligne, reconnexion automatique.
+- **Backend VPS** : client Hermes intégré (voir `docs/07-orb-backend-hermes.md`) —
+  API REST/WebSocket vers ton agent (ou pont Telegram), jeton stocké dans le Keychain,
+  streaming des réponses avec la bulle de frappe, file d'attente hors ligne, reconnexion automatique.
 - **Vault côté agent** : l'agent ne reçoit un secret que sur demande explicite et avec
   confirmation (Face ID ou alerte), journal d'audit des accès.
 - **Planification** : notifications locales de rappel, événements récurrents plus fins
