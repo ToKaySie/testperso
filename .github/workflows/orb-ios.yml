@@ -84,6 +84,7 @@ jobs:
           xcrun simctl ui "$UDID" appearance light
           sleep 2
           shot 01-messages-clair -tab 0
+          shot 12-conversation-longue-haut -tab 0 -top 1
           shot 02-planification-aujourdhui-clair -tab 1 -sub 0 -schedule 1
           shot 03-planification-taches-clair -tab 1 -sub 1
           shot 04-vault-clair -tab 2

@@ -13,7 +13,27 @@ struct ChatMessage: Identifiable, Equatable {
         ChatMessage(text: "Ajoute « Courses » samedi à 10:00.", isUser: true, time: "09:40"),
         ChatMessage(text: "C'est ajouté dans Planification pour samedi à 10:00 ✅", isUser: false, time: "09:40"),
         ChatMessage(text: "Et mon mot de passe Wi‑Fi ?", isUser: true, time: "09:41"),
-        ChatMessage(text: "Il est dans le Vault : Wi‑Fi Maison. Je peux te le copier si tu veux.", isUser: false, time: "09:41")
+        ChatMessage(text: "Il est dans le Vault : Wi‑Fi Maison. Je peux te le copier si tu veux.", isUser: false, time: "09:41"),
+        ChatMessage(text: "Et pour aujourd'hui, tu me rappelles l'ordre ?", isUser: true, time: "09:42"),
+        ChatMessage(text: "Bien sûr : 07:30 réveil, 09:00 travail personnel à la bibliothèque, 10:30 révisions, 11:00 brunch, 14:00 projet personnel, 17:00 sport, 21:30 journal du soir.", isUser: false, time: "09:42"),
+        ChatMessage(text: "Parfait. Il me reste quoi comme devoirs cette semaine ?", isUser: true, time: "09:43"),
+        ChatMessage(text: "Lecture guidée pour lundi 09:00, exercices de maths jeudi 18:00 et rapport de TP vendredi 18:00.", isUser: false, time: "09:43"),
+        ChatMessage(text: "Tu peux me rappeler l'adresse de la bibliothèque ?", isUser: true, time: "09:44"),
+        ChatMessage(text: "C'est celle que tu as enregistrée : 12 rue des Lilas.", isUser: false, time: "09:44"),
+        ChatMessage(text: "Note-le dans mes tâches pour demain matin.", isUser: true, time: "09:45"),
+        ChatMessage(text: "C'est ajouté : bibliothèque demain matin avant 09:00 ✅", isUser: false, time: "09:45"),
+        ChatMessage(text: "Et mon emploi du temps de demain ?", isUser: true, time: "09:46"),
+        ChatMessage(text: "Demain : Algorithmique 08:00–10:00 en amphi A, puis Mathématiques en TD de 10:15 à 12:15 en salle 204.", isUser: false, time: "09:46"),
+        ChatMessage(text: "Super. Je dois aussi passer à la banque.", isUser: true, time: "09:47"),
+        ChatMessage(text: "Je te l'ajoute jeudi à 12:00, entre l'appel projet et le déjeuner d'équipe.", isUser: false, time: "09:47"),
+        ChatMessage(text: "Merci ! Autre chose : mon mot de passe Netflix ?", isUser: true, time: "09:48"),
+        ChatMessage(text: "Il est dans le Vault, entrée Netflix. Tu veux que je te le copie ?", isUser: false, time: "09:48"),
+        ChatMessage(text: "Non, laisse-le masqué.", isUser: true, time: "09:49"),
+        ChatMessage(text: "Noté 🔐 Je ne l'affiche pas dans la conversation.", isUser: false, time: "09:49"),
+        ChatMessage(text: "Rappelle-moi juste : sport mercredi ?", isUser: true, time: "09:50"),
+        ChatMessage(text: "Oui, mercredi à 08:00. Pense à prendre ta gourde.", isUser: false, time: "09:50"),
+        ChatMessage(text: "Parfait, je crois qu'on a fait le tour.", isUser: true, time: "09:51"),
+        ChatMessage(text: "Bonne journée Nathan ☀️ Je suis là dès que tu as besoin.", isUser: false, time: "09:51")
     ]
 }
 
@@ -229,6 +249,14 @@ enum LaunchOptions {
     static var typingInitial: Bool {
         let args = ProcessInfo.processInfo.arguments
         if let index = args.firstIndex(of: "-typing"), index + 1 < args.count {
+            return args[index + 1] == "1"
+        }
+        return false
+    }
+
+    static var topInitial: Bool {
+        let args = ProcessInfo.processInfo.arguments
+        if let index = args.firstIndex(of: "-top"), index + 1 < args.count {
             return args[index + 1] == "1"
         }
         return false
