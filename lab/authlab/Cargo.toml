@@ -1,0 +1,15 @@
+[package]
+name = "authlab"
+version = "0.1.0"
+edition = "2021"
+description = "Labo PC : validation du login Apple ID et installation USB via isideload (meme moteur qu'iloader)."
+
+[dependencies]
+isideload = "0.6.4"
+idevice = { version = "0.1.68", default-features = false, features = ["usbmuxd"] }
+rootcause = "0.13"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "time", "fs"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+dotenvy = "0.15"
+tracing = "0.1"
+tracing-subscriber = "0.3"

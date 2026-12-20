@@ -21,3 +21,15 @@ desktop.ini
 # Python (serveur local pour transferer l'IPA)
 __pycache__/
 *.pyc
+
+# Rust (labo PC)
+target/
+
+# Secrets — NE JAMAIS COMMITTER
+.env
+.env.*
+!.env.example
+*.env
+2fa.txt
+2fa*.txt
+lab/**/2fa*.txt
