@@ -17,7 +17,8 @@ minimaliste en nuances de gris (aucun noir ni blanc absolu), rendu iOS 26 (Liqui
     `03-planification-taches-clair.png`, `04-vault-clair.png`, `05-messages-sombre.png`,
     `06-planification-taches-sombre.png`, `07-vault-sombre.png`,
     `08-planification-sans-emploi-temps.png`, `09-profil-agent-clair.png`,
-    `10-agent-en-train-decrire.png`, `11-planification-aujourdhui-sombre.png`
+    `10-agent-en-train-decrire.png`, `11-planification-aujourdhui-sombre.png`,
+    `12-conversation-longue-haut.png`
   - `runtime-info.txt`
 
 ## Écrans
@@ -41,6 +42,9 @@ minimaliste en nuances de gris (aucun noir ni blanc absolu), rendu iOS 26 (Liqui
      boutons circulaires ; `.buttonStyle(.glass)` sur les boutons pleins larges).
    - **Bulle de frappe** style iMessage quand l'agent écrit : petite étiquette agent avec
      3 points animés (rebond décalé) et ombre plus marquée que celle des messages.
+   - Longue conversation de démonstration (27 messages) incluse pour vérifier le
+     défilement : le profil reste en haut, sans fond ni rectangle derrière, et les
+     messages défilent juste en dessous.
    - Exemples de messages inclus (planning, ajout d'événement, Vault).
    - Champ de saisie + envoi ; pendant la réponse simulée, la bulle de frappe s'affiche
      avant la réponse de l'agent.
