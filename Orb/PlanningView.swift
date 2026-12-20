@@ -46,7 +46,7 @@ struct PlanningView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Planification")
                     .font(.system(size: 34, weight: .bold))
-                Text("Semaine du \(OrbCalendar.dayNumber(for: 0)) au \(OrbCalendar.dayNumber(for: 6))")
+                Text(mode == .week ? "Semaine du \(OrbCalendar.dayNumber(for: 0)) au \(OrbCalendar.dayNumber(for: 6))" : "Vue quotidienne")
                     .font(.subheadline)
                     .foregroundStyle(Color.orbSecondaryText)
             }
