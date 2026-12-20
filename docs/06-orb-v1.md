@@ -1,7 +1,8 @@
 # 06 — Orb v1 (SwiftUI iOS 26+)
 
-Orb est une messagerie personnelle avec son agent IA, un onglet Tâches (tâches globales
-à venir), un onglet Planification quotidienne et un Vault de mots de passe. Interface
+Orb est une messagerie personnelle avec son agent IA, un onglet Planification à deux
+sous-onglets (« Aujourd'hui » : emploi du temps quotidien + tâches du jour ;
+« Tâches » : tâches globales à venir) et un Vault de mots de passe. Interface
 minimaliste en nuances de gris (aucun noir ni blanc absolu), rendu iOS 26 (Liquid Glass).
 
 ## Dépôts et builds
@@ -12,20 +13,21 @@ minimaliste en nuances de gris (aucun noir ni blanc absolu), rendu iOS 26 (Liqui
   simulateur **iOS 26.5 / iPhone 17 Pro**)
 - Release publique : `orb-latest`
   - IPA non signé : `https://github.com/ToKaySie/testperso/releases/download/orb-latest/Orb.ipa`
-  - captures : `01-messages-clair.png`, `02-taches-clair.png`,
-    `03-planification-jour-clair.png`, `04-vault-clair.png`, `05-messages-sombre.png`,
-    `06-taches-sombre.png`, `07-vault-sombre.png`, `08-planification-sans-emploi-temps.png`,
-    `09-profil-agent-clair.png`, `10-agent-en-train-decrire.png`,
-    `11-planification-jour-sombre.png`
+  - captures : `01-messages-clair.png`, `02-planification-aujourdhui-clair.png`,
+    `03-planification-taches-clair.png`, `04-vault-clair.png`, `05-messages-sombre.png`,
+    `06-planification-taches-sombre.png`, `07-vault-sombre.png`,
+    `08-planification-sans-emploi-temps.png`, `09-profil-agent-clair.png`,
+    `10-agent-en-train-decrire.png`, `11-planification-aujourdhui-sombre.png`
   - `runtime-info.txt`
 
 ## Écrans
 
 1. **Messages** (`ChatView.swift`)
    - Conversation directe avec Orb, sans liste de contacts, style SMS.
-   - Pas de barre d'en-tête : uniquement la photo de profil centrée, le nom « Orb » en
-     dessous et le sous-titre fixe « en ligne » (pastille verte), comme une conversation
-     iMessage native. Le sous-titre **n'est pas éditable**.
+   - Pas de barre d'en-tête ni de fond derrière le profil : uniquement le glyphe de
+     l'agent, le nom « Orb » et le sous-titre fixe « en ligne » (pastille verte), en
+     en-tête compact collé à la conversation, comme iMessage. Le sous-titre
+     **n'est pas éditable**.
    - Tap sur le profil → **page de profil** de l'agent (`AgentProfileView.swift`) :
      nom, description et icône personnalisables, enregistrés localement (`@AppStorage`).
    - Bouton vitré « … » (haut droite) → **Réglages** (`SettingsView.swift`) contenant
@@ -43,19 +45,20 @@ minimaliste en nuances de gris (aucun noir ni blanc absolu), rendu iOS 26 (Liqui
    - Champ de saisie + envoi ; pendant la réponse simulée, la bulle de frappe s'affiche
      avant la réponse de l'agent.
 
-2. **Tâches** (`TasksView.swift`) — 2ᵉ onglet
-   - Liste **globale de toutes les tâches à venir**, triée chronologiquement à partir
-     d'aujourd'hui : routine quotidienne, événements, séances d'emploi du temps et
-     devoirs/travaux, avec jour relatif (« Aujourd'hui », « Demain », « Lundi »…) et horaire.
-
-3. **Planification** (`PlanningView.swift`) — exclusivement quotidienne, sans bouton « + »
-   - Navigation jour précédent/suivant (boutons vitrés « < » / « > ») avec date du jour.
-   - **Routine quotidienne** (événements répétés chaque jour).
-   - **Emploi du temps du jour concerné uniquement** (optionnel, bouton vitré
-     « Emploi du temps » activé/optionnel) : types génériques **Cours, TD, TP,
-     Devoir, Examen, Personnel**, avec horaire début–fin et lieu ; suppression par appui long.
-   - **Devoirs à rendre** ce jour-là uniquement.
-   - **Tâches du jour** en liste (événements du jour sélectionné, appui long → supprimer).
+2. **Planification** (`PlanningView.swift`) — 2ᵉ onglet, avec sous-onglets
+   **« Aujourd'hui »** (défaut) et **« Tâches »**, sans bouton « + »
+   - Sous-onglet **Aujourd'hui** (quotidien uniquement) :
+     - navigation jour précédent/suivant (boutons vitrés « < » / « > ») avec date du jour ;
+     - **Emploi du temps du jour concerné** (optionnel, bouton vitré « Emploi du temps »
+       activé/optionnel) : exemple fourni avec plusieurs séances dans la journée
+       (travail personnel, révisions, projet, sport…), types génériques **Cours, TD, TP,
+       Devoir, Examen, Personnel**, horaire début–fin et lieu ; suppression par appui long ;
+     - **Tâches du jour** en liste (événements du jour + tâches quotidiennes, sans section
+       séparée) ;
+     - **Devoirs à rendre** ce jour-là uniquement.
+   - Sous-onglet **Tâches** : liste **globale de toutes les tâches à venir**, triée
+     chronologiquement à partir d'aujourd'hui (routine quotidienne, événements, séances
+     d'emploi du temps et devoirs/travaux).
 
 4. **Vault** (`VaultView.swift`)
    - Bandeau « Accès agent IA » : Orb peut consulter/utiliser les accès sur demande.
