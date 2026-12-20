@@ -1,0 +1,4 @@
+Runtime: iOS 26.5 iPhone 17 Pro 
+Device:     DemoPerso Sim (5124BC19-2C76-495C-BF11-1766F00C9A29) (Booted) 
+Xcode 26.6
+Build version 17F113
