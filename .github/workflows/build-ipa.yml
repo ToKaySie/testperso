@@ -1,3 +1,4 @@
+# Compile TestPerso.ipa (non signe) sur un runner macOS heberge par GitHub.
 name: Build TestPerso IPA
 
 on:
