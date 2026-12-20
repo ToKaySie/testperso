@@ -6,6 +6,11 @@ struct AgentProfileView: View {
     @AppStorage("agentName") private var agentName = "Orb"
     @AppStorage("agentDescription") private var agentDescription = "Agent personnel de Nathan"
     @AppStorage("agentSymbol") private var agentSymbol = "sparkles"
+    @AppStorage("hermesBaseURL") private var hermesBaseURL = ""
+
+    @State private var hermesAPIKey = ""
+    @State private var connectionStatus: String?
+    @State private var isTestingConnection = false
 
     private let symbols: [(id: String, label: String)] = [
         ("sparkles", "Étincelles"),
@@ -22,6 +27,7 @@ struct AgentProfileView: View {
                 VStack(spacing: 18) {
                     preview
                     customizationCard
+                    connectionCard
                     note
                 }
                 .padding(18)
@@ -34,6 +40,11 @@ struct AgentProfileView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Terminé") { dismiss() }
                         .font(.body.weight(.semibold))
+                }
+            }
+            .task {
+                if hermesAPIKey.isEmpty {
+                    hermesAPIKey = KeychainStore.read() ?? ""
                 }
             }
         }
@@ -98,6 +109,91 @@ struct AgentProfileView: View {
         )
     }
 
+    private var connectionCard: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 8) {
+                Image(systemName: "network")
+                    .font(.headline)
+                Text("Connexion Hermes")
+                    .font(.headline)
+            }
+
+            field(label: "URL du serveur") {
+                TextField("https://hermes.ton-domaine.fr", text: $hermesBaseURL)
+                    .textFieldStyle(.plain)
+                    .keyboardType(.URL)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+            }
+
+            field(label: "Clé API (API_SERVER_KEY)") {
+                SecureField("Coller la clé générée sur le VPS", text: $hermesAPIKey)
+                    .textFieldStyle(.plain)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+            }
+
+            Button {
+                testConnection()
+            } label: {
+                HStack(spacing: 8) {
+                    if isTestingConnection {
+                        ProgressView()
+                    } else {
+                        Image(systemName: "bolt.horizontal.circle.fill")
+                    }
+                    Text(isTestingConnection ? "Connexion en cours…" : "Enregistrer et tester")
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 11)
+            }
+            .buttonStyle(.glass)
+            .disabled(isTestingConnection)
+
+            if let connectionStatus {
+                Text(connectionStatus)
+                    .font(.footnote)
+                    .foregroundStyle(Color.orbSecondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Text("Hermes doit exposer son API server (port 8642) via HTTPS public ou ton VPN WireGuard. La clé reste dans le trousseau iOS, jamais dans le code.")
+                .font(.caption)
+                .foregroundStyle(Color.orbSecondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(16)
+        .background(Color.orbSurface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(Color.orbSeparator, lineWidth: 0.5)
+        )
+    }
+
+    private func testConnection() {
+        guard let baseURL = HermesClient.normalizedBaseURL(hermesBaseURL) else {
+            connectionStatus = "URL invalide. Exemple : https://hermes.ton-domaine.fr ou l'IP VPN de ton VPS."
+            return
+        }
+        let key = hermesAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else {
+            connectionStatus = "Clé API manquante. Génère-la sur le VPS puis colle-la ici."
+            return
+        }
+        KeychainStore.save(key)
+        isTestingConnection = true
+        connectionStatus = nil
+        Task {
+            do {
+                try await HermesClient(baseURL: baseURL, apiKey: key).checkConnection()
+                connectionStatus = "Connexion OK ✅ Hermes répond sur \(baseURL.absoluteString). Tu peux discuter avec lui dans Messages."
+            } catch {
+                connectionStatus = "Échec : \(error.localizedDescription)"
+            }
+            isTestingConnection = false
+        }
+    }
+
     private func field<Content: View>(label: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(label)
@@ -112,7 +208,7 @@ struct AgentProfileView: View {
     }
 
     private var note: some View {
-        Text("Ces modifications sont enregistrées sur cet appareil. La connexion à ton agent réel (backend VPS / Telegram) arrivera dans une prochaine version.")
+        Text("Le nom, la description et l'icône sont enregistrés sur cet appareil. Une fois la connexion au VPS testée ci-dessus, Messages discute en direct avec ton agent Hermes.")
             .font(.footnote)
             .foregroundStyle(Color.orbSecondaryText)
             .fixedSize(horizontal: false, vertical: true)

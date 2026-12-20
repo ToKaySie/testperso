@@ -2,7 +2,7 @@ import Foundation
 
 struct ChatMessage: Identifiable, Equatable {
     let id = UUID()
-    let text: String
+    var text: String
     let isUser: Bool
     let time: String
 

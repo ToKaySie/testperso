@@ -154,6 +154,49 @@ struct ChatView: View {
         let time = formatter.string(from: Date())
         messages.append(ChatMessage(text: text, isUser: true, time: time))
         draft = ""
+        let history = messages
+        Task { @MainActor in
+            if let client = HermesClient.configured() {
+                await streamReply(client: client, history: history, time: time)
+            } else {
+                await demoReply(for: text, time: time)
+            }
+        }
+    }
+
+    private func streamReply(client: HermesClient, history: [ChatMessage], time: String) async {
+        isAgentTyping = true
+        let hermesHistory = Array(history.suffix(30)).map {
+            HermesChatMessage(role: $0.isUser ? "user" : "assistant", content: $0.text)
+        }
+        do {
+            var full = ""
+            var assistantIndex: Int?
+            for try await delta in client.streamChat(history: hermesHistory) {
+                full += delta
+                if let index = assistantIndex {
+                    messages[index].text = full
+                } else {
+                    messages.append(ChatMessage(text: full, isUser: false, time: time))
+                    assistantIndex = messages.count - 1
+                    isAgentTyping = false
+                }
+            }
+            if assistantIndex == nil {
+                messages.append(ChatMessage(text: "(réponse vide)", isUser: false, time: time))
+            }
+            isAgentTyping = false
+        } catch {
+            isAgentTyping = false
+            messages.append(ChatMessage(
+                text: "Je n'arrive pas à joindre Hermes pour le moment. Vérifie la connexion dans mon profil (… ou 🔐).",
+                isUser: false,
+                time: time
+            ))
+        }
+    }
+
+    private func demoReply(for text: String, time: String) async {
         let lower = text.lowercased()
         let reply: String
         if lower.contains("planning") || lower.contains("agenda") || lower.contains("emploi du temps") || lower.contains("cours") {
@@ -163,12 +206,10 @@ struct ChatView: View {
         } else {
             reply = "C'est noté ✅ Je m'en occupe."
         }
-        Task { @MainActor in
-            isAgentTyping = true
-            try? await Task.sleep(nanoseconds: 1_400_000_000)
-            messages.append(ChatMessage(text: reply, isUser: false, time: time))
-            isAgentTyping = false
-        }
+        isAgentTyping = true
+        try? await Task.sleep(nanoseconds: 1_400_000_000)
+        messages.append(ChatMessage(text: reply, isUser: false, time: time))
+        isAgentTyping = false
     }
 }
 
