@@ -4,6 +4,17 @@ import Combine
 import PhotosUI
 import UniformTypeIdentifiers
 import PDFKit
+import QuickLook
+
+struct IdentifiableImage: Identifiable {
+    let id = UUID()
+    let image: UIImage
+}
+
+struct QuickLookItem: Identifiable {
+    let id = UUID()
+    let url: URL
+}
 
 /// Fichier en attente d'envoi (photo compressée ou document), affiché en pastille au-dessus du champ.
 struct PendingAttachment: Identifiable {
@@ -40,6 +51,8 @@ struct ChatView: View {
     @State private var showPhotoPicker = false
     @State private var showDocumentPicker = false
     @State private var pdfPreviews: [UUID: UIImage] = [:]
+    @State private var fullScreenImage: IdentifiableImage?
+    @State private var quickLookItem: QuickLookItem?
     @FocusState private var inputFocused: Bool
 
     private var displayName: String { agentName.isEmpty ? "Orb" : agentName }
@@ -138,6 +151,12 @@ struct ChatView: View {
             DocumentPickerSheet { urls in
                 loadDocuments(urls)
             }
+        }
+        .fullScreenCover(item: $fullScreenImage) { item in
+            ImageViewer(image: item.image)
+        }
+        .sheet(item: $quickLookItem) { item in
+            QuickLookPreview(url: item.url)
         }
         .alert("Vider la conversation ?", isPresented: $showClearConfirm) {
             Button("Tout effacer", role: .destructive) { clearChat() }
@@ -318,7 +337,17 @@ struct ChatView: View {
             if message.isUser { Spacer(minLength: 46) }
             VStack(alignment: .leading, spacing: 6) {
                 if message.attachmentName != nil {
-                    attachmentVisual(message)
+                    if selectionMode {
+                        attachmentVisual(message)
+                    } else {
+                        Button {
+                            openViewer(message)
+                        } label: {
+                            attachmentVisual(message)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Afficher la pièce jointe")
+                    }
                 }
                 if !message.text.isEmpty && message.text != message.attachmentName {
                     Text(message.text)
@@ -485,6 +514,32 @@ struct ChatView: View {
         }
         .frame(width: 220, height: 118)
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    /// Ouvre le visualiseur natif pour une pièce jointe : plein écran pour les
+    /// images, QuickLook (Aperçu rapide Apple) pour les PDF et les autres fichiers.
+    private func openViewer(_ message: ChatMessage) {
+        guard let data = message.attachmentData else { return }
+        if message.attachmentKind == "image", let image = UIImage(data: data) {
+            fullScreenImage = IdentifiableImage(image: image)
+            return
+        }
+        guard let url = writeTempFile(message, data: data) else { return }
+        quickLookItem = QuickLookItem(url: url)
+    }
+
+    private func writeTempFile(_ message: ChatMessage, data: Data) -> URL? {
+        let rawName = message.attachmentName ?? "fichier"
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "._- "))
+        let safeName = String(rawName.unicodeScalars.map { allowed.contains($0) ? $0 : "_" })
+        let name = safeName.isEmpty ? "fichier" : safeName
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        do {
+            try data.write(to: url, options: .atomic)
+            return url
+        } catch {
+            return nil
+        }
     }
 
     private func enterSelection(_ ids: Set<UUID>) {
@@ -709,7 +764,7 @@ struct ChatView: View {
             attachmentName: attachmentLabel,
             attachmentKind: firstAttachment?.kind,
             attachmentMime: firstAttachment?.mimeType,
-            attachmentData: firstAttachment.flatMap { $0.kind == "generic" ? nil : $0.data }
+            attachmentData: firstAttachment?.data
         ))
         draft = ""
         pendingAttachments = []
@@ -815,7 +870,7 @@ struct ChatView: View {
                 kind = "generic"
             }
             var data: Data?
-            if kind != "generic", let encoded = attachment.dataBase64, let decoded = Data(base64Encoded: encoded) {
+            if let encoded = attachment.dataBase64, let decoded = Data(base64Encoded: encoded) {
                 data = decoded
                 if kind == "image", let image = UIImage(data: decoded), let jpeg = compressedJPEG(image) {
                     data = jpeg
@@ -920,6 +975,74 @@ struct ChatView: View {
         try? await Task.sleep(nanoseconds: 1_400_000_000)
         messages.append(ChatMessage(text: reply, isUser: false, time: time))
         isAgentTyping = false
+    }
+}
+
+/// Visionneuse plein écran pour les images jointes (zoom pincement, tap pour fermer).
+struct ImageViewer: View {
+    @Environment(\.dismiss) private var dismiss
+    let image: UIImage
+    @State private var scale: CGFloat = 1
+    @State private var lastScale: CGFloat = 1
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFit()
+                .scaleEffect(scale)
+                .gesture(
+                    MagnifyGesture()
+                        .onChanged { value in
+                            scale = min(max(lastScale * value.magnification, 1), 5)
+                        }
+                        .onEnded { _ in lastScale = scale }
+                )
+                .onTapGesture { dismiss() }
+            VStack {
+                Spacer()
+                Button("Fermer") { dismiss() }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.white)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 10)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .padding(.bottom, 28)
+            }
+        }
+    }
+}
+
+/// Aperçu rapide natif Apple (QuickLook) pour PDF et documents.
+struct QuickLookPreview: UIViewControllerRepresentable {
+    let url: URL
+
+    func makeUIViewController(context: Context) -> QLPreviewController {
+        let controller = QLPreviewController()
+        controller.dataSource = context.coordinator
+        controller.currentPreviewItemIndex = 0
+        return controller
+    }
+
+    func updateUIViewController(_ uiViewController: QLPreviewController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(url: url)
+    }
+
+    final class Coordinator: NSObject, QLPreviewControllerDataSource {
+        let url: URL
+
+        init(url: URL) {
+            self.url = url
+        }
+
+        func numberOfPreviewItems(in controller: QLPreviewController) -> Int { 1 }
+
+        func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem {
+            url as QLPreviewItem
+        }
     }
 }
 

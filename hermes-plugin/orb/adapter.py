@@ -295,6 +295,7 @@ def _collect_outgoing_attachments(
             return False
 
     for token in re.findall(r"[A-Za-z]:\\[^\s\"'<>)\]]+|/[^\s\"'<>)\]]+", content):
+        token = token.rstrip(".,;:!?*`'\"")
         path = Path(token).expanduser()
         if not _under_attachments_dir(path) or not path.is_file():
             continue
