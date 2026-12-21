@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import Combine
 
 struct ChatView: View {
@@ -10,7 +11,6 @@ struct ChatView: View {
     @State private var showProfile = LaunchOptions.showProfileInitial
     @State private var showSettings = false
     @State private var showClearConfirm = false
-    @State private var showOptions = false
     @State private var isPurgingMailbox = false
     @State private var isAgentTyping: Bool = LaunchOptions.typingInitial
     @State private var mailboxCursor: Int = UserDefaults.standard.integer(forKey: "orbMailboxCursor")
@@ -89,19 +89,6 @@ struct ChatView: View {
         .sheet(isPresented: $showSettings) {
             AgentSettingsView()
         }
-        .confirmationDialog("Conversation", isPresented: $showOptions, titleVisibility: .visible) {
-            Button("Vider la conversation", role: .destructive) {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                    showClearConfirm = true
-                }
-            }
-            Button("Réglages") {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                    showSettings = true
-                }
-            }
-            Button("Annuler", role: .cancel) {}
-        }
         .alert("Vider la conversation ?", isPresented: $showClearConfirm) {
             Button("Tout effacer", role: .destructive) { clearChat() }
             Button("Annuler", role: .cancel) {}
@@ -153,10 +140,12 @@ struct ChatView: View {
                 .contentShape(Circle())
                 .accessibilityLabel("Profil de \(displayName)")
                 Spacer(minLength: 0)
-                OrbHeaderButton(systemName: "ellipsis") {
-                    showOptions = true
-                }
-                .accessibilityLabel("Options de la conversation")
+                OrbMenuButton(
+                    systemName: "ellipsis",
+                    menu: optionsMenu,
+                    accessibilityTitle: "Options de la conversation"
+                )
+                .frame(width: 36, height: 36)
             }
             .padding(.horizontal, 18)
 
@@ -184,6 +173,28 @@ struct ChatView: View {
         .padding(.top, 10)
         .frame(maxWidth: .infinity, alignment: .top)
         .zIndex(1)
+    }
+
+    private var optionsMenu: UIMenu {
+        UIMenu(children: [
+            UIAction(
+                title: "Vider la conversation",
+                image: UIImage(systemName: "trash"),
+                attributes: .destructive
+            ) { _ in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    showClearConfirm = true
+                }
+            },
+            UIAction(
+                title: "Réglages",
+                image: UIImage(systemName: "gearshape")
+            ) { _ in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    showSettings = true
+                }
+            }
+        ])
     }
 
     // MARK: - Messages

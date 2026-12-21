@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import Combine
 
 extension Color {
     init(light: UIColor, dark: UIColor) {
@@ -89,5 +90,41 @@ struct OrbHeaderButton: View {
         }
         .buttonStyle(.plain)
         .contentShape(Circle())
+    }
+}
+
+/// Bouton rond en verre liquide natif UIKit avec menu contextuel natif (UIMenu).
+/// Utilisé pour le bouton « … » de la conversation : hit-testing UIKit fiable
+/// et vrai menu natif iOS 26 (Vider la conversation / Réglages).
+struct OrbMenuButton: UIViewRepresentable {
+    let systemName: String
+    let menu: UIMenu
+    var accessibilityTitle: String = "Options"
+    var size: CGFloat = 36
+
+    func makeUIView(context: Context) -> UIButton {
+        let button = UIButton(type: .system)
+        var config = UIButton.Configuration.glass()
+        let symbol = UIImage.SymbolConfiguration(pointSize: size * 0.42, weight: .semibold)
+        config.image = UIImage(systemName: systemName, withConfiguration: symbol)
+        config.baseForegroundColor = UIColor { traits in
+            if traits.userInterfaceStyle == .dark {
+                return UIColor(red: 0.90, green: 0.90, blue: 0.92, alpha: 1)
+            }
+            return UIColor(red: 0.16, green: 0.16, blue: 0.18, alpha: 1)
+        }
+        config.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6)
+        button.configuration = config
+        button.showsMenuAsPrimaryAction = true
+        button.menu = menu
+        button.accessibilityLabel = accessibilityTitle
+        button.setContentHuggingPriority(.required, for: .horizontal)
+        button.setContentHuggingPriority(.required, for: .vertical)
+        return button
+    }
+
+    func updateUIView(_ uiView: UIButton, context: Context) {
+        uiView.menu = menu
+        uiView.accessibilityLabel = accessibilityTitle
     }
 }
