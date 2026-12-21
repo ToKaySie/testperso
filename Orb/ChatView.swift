@@ -15,6 +15,8 @@ struct ChatView: View {
     @State private var isAgentTyping: Bool = LaunchOptions.typingInitial
     @State private var mailboxCursor: Int = UserDefaults.standard.integer(forKey: "orbMailboxCursor")
     @State private var chatGeneration = 0
+    @State private var selectionMode = false
+    @State private var selectedIDs: Set<UUID> = []
     @FocusState private var inputFocused: Bool
 
     private var displayName: String { agentName.isEmpty ? "Orb" : agentName }
@@ -70,7 +72,11 @@ struct ChatView: View {
                     }
                 }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    inputBar
+                    if selectionMode {
+                        selectionBar
+                    } else {
+                        inputBar
+                    }
                 }
             }
 
@@ -214,7 +220,57 @@ struct ChatView: View {
     }
 
     private func messageRow(_ message: ChatMessage) -> some View {
-        HStack {
+        let isSelected = selectedIDs.contains(message.id)
+        return Group {
+            if selectionMode {
+                rowContent(message, isSelected: isSelected)
+            } else {
+                rowContent(message, isSelected: isSelected)
+                    .contextMenu {
+                        Button {
+                            UIPasteboard.general.string = message.text
+                        } label: {
+                            Label("Copier", systemImage: "doc.on.doc")
+                        }
+                        Button {
+                            enterSelection([message.id])
+                        } label: {
+                            Label("Sélectionner", systemImage: "checkmark.circle")
+                        }
+                        Button(role: .destructive) {
+                            deleteMessage(message)
+                        } label: {
+                            Label("Supprimer", systemImage: "trash")
+                        }
+                    }
+            }
+        }
+        .animation(.snappy(duration: 0.22), value: selectionMode)
+    }
+
+    private func rowContent(_ message: ChatMessage, isSelected: Bool) -> some View {
+        HStack(spacing: 8) {
+            if selectionMode {
+                Button {
+                    toggleSelection(message.id)
+                } label: {
+                    ZStack {
+                        Circle()
+                            .fill(isSelected ? Color.orbText : Color.clear)
+                            .frame(width: 26, height: 26)
+                        Circle()
+                            .strokeBorder(isSelected ? Color.orbText : Color.orbSecondaryText, lineWidth: 1.5)
+                            .frame(width: 26, height: 26)
+                        if isSelected {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(Color.orbBackground)
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(isSelected ? "Désélectionner" : "Sélectionner")
+            }
             if message.isUser { Spacer(minLength: 46) }
             Text(message.text)
                 .font(.body)
@@ -226,9 +282,78 @@ struct ChatView: View {
                     in: RoundedRectangle(cornerRadius: 20, style: .continuous)
                 )
                 .fixedSize(horizontal: false, vertical: true)
-            if !message.isUser { Spacer(minLength: 46) }
+                .opacity(selectionMode && !isSelected ? 0.45 : 1)
+                .onTapGesture {
+                    if selectionMode {
+                        toggleSelection(message.id)
+                    }
+                }
+            if !message.isUser && !selectionMode { Spacer(minLength: 46) }
         }
         .frame(maxWidth: .infinity)
+    }
+
+    private func enterSelection(_ ids: Set<UUID>) {
+        withAnimation(.snappy(duration: 0.22)) {
+            selectionMode = true
+            selectedIDs = ids
+        }
+        inputFocused = false
+    }
+
+    private func exitSelection() {
+        withAnimation(.snappy(duration: 0.22)) {
+            selectionMode = false
+            selectedIDs = []
+        }
+    }
+
+    private func toggleSelection(_ id: UUID) {
+        withAnimation(.snappy(duration: 0.18)) {
+            if selectedIDs.contains(id) {
+                selectedIDs.remove(id)
+            } else {
+                selectedIDs.insert(id)
+            }
+        }
+    }
+
+    private func deleteMessage(_ message: ChatMessage) {
+        withAnimation(.snappy(duration: 0.22)) {
+            messages.removeAll { $0.id == message.id }
+            selectedIDs.remove(message.id)
+        }
+    }
+
+    private func deleteSelected() {
+        withAnimation(.snappy(duration: 0.22)) {
+            messages.removeAll { selectedIDs.contains($0.id) }
+        }
+        exitSelection()
+    }
+
+    /// Barre inférieure en mode sélection (remplace la barre d'envoi) : verre liquide natif.
+    private var selectionBar: some View {
+        HStack(spacing: 10) {
+            Button("Annuler") { exitSelection() }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.capsule)
+            Spacer()
+            Button(role: .destructive) {
+                deleteSelected()
+            } label: {
+                Label("Supprimer (\(selectedIDs.count))", systemImage: "trash")
+            }
+            .buttonStyle(.glass)
+            .buttonBorderShape(.capsule)
+            .disabled(selectedIDs.isEmpty)
+            .opacity(selectedIDs.isEmpty ? 0.45 : 1)
+        }
+        .font(.subheadline.weight(.semibold))
+        .padding(.horizontal, 14)
+        .padding(.top, 6)
+        .padding(.bottom, 6)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
     // MARK: - Barre d'envoi

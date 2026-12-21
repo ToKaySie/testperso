@@ -144,6 +144,15 @@ final class OrbPlanningStore: ObservableObject {
         mutate { $0.tasks.removeAll { $0.id == task.id } }
     }
 
+    /// Vide entièrement le planning (événements, emploi du temps, tâches) et pousse l'état vide au VPS.
+    func clearAll() {
+        mutate { snap in
+            snap.events = []
+            snap.scheduleBlocks = []
+            snap.tasks = []
+        }
+    }
+
     // MARK: Synchronisation
 
     private func refreshOnce() async throws {

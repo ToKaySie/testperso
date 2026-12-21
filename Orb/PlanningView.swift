@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 enum PlanningEditorItem: Identifiable {
     case new
@@ -27,6 +28,7 @@ struct PlanningView: View {
     @State private var subTab: Int = LaunchOptions.initialSubTab
     @State private var showSchedule: Bool = LaunchOptions.showScheduleInitial
     @State private var editorItem: PlanningEditorItem?
+    @State private var showClearPlanningConfirm = false
 
     private var today: Int { OrbCalendar.todayIndex }
 
@@ -59,6 +61,26 @@ struct PlanningView: View {
         .sheet(item: $editorItem) { item in
             PlanningItemEditorSheet(item: item, store: store)
         }
+        .alert("Vider le planning ?", isPresented: $showClearPlanningConfirm) {
+            Button("Tout effacer", role: .destructive) { store.clearAll() }
+            Button("Annuler", role: .cancel) {}
+        } message: {
+            Text("Tous les événements, séances et tâches seront supprimés, manuellement et sur le VPS.")
+        }
+    }
+
+    private var planningMenu: UIMenu {
+        UIMenu(children: [
+            UIAction(
+                title: "Vider le planning",
+                image: UIImage(systemName: "trash"),
+                attributes: .destructive
+            ) { _ in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                    showClearPlanningConfirm = true
+                }
+            }
+        ])
     }
 
     // MARK: - En-tête et sous-onglets
@@ -85,6 +107,12 @@ struct PlanningView: View {
                 }
             }
             Spacer()
+            OrbMenuButton(
+                systemName: "ellipsis",
+                menu: planningMenu,
+                accessibilityTitle: "Options de planification"
+            )
+            .frame(width: 36, height: 36)
             OrbHeaderButton(systemName: "plus") {
                 editorItem = .new
             }
