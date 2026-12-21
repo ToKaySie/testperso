@@ -1,6 +1,17 @@
 import SwiftUI
 import UIKit
 import Combine
+import PhotosUI
+import UniformTypeIdentifiers
+
+/// Fichier en attente d'envoi (photo compressée ou document), affiché en pastille au-dessus du champ.
+struct PendingAttachment: Identifiable {
+    let id = UUID()
+    let filename: String
+    let mimeType: String
+    let data: Data
+    let preview: UIImage?
+}
 
 struct ChatView: View {
     @AppStorage("agentName") private var agentName = "Orb"
@@ -17,10 +28,16 @@ struct ChatView: View {
     @State private var chatGeneration = 0
     @State private var selectionMode = false
     @State private var selectedIDs: Set<UUID> = []
+    @State private var pendingAttachments: [PendingAttachment] = []
+    @State private var photoSelection: [PhotosPickerItem] = []
+    @State private var showPhotoPicker = false
+    @State private var showDocumentPicker = false
     @FocusState private var inputFocused: Bool
 
     private var displayName: String { agentName.isEmpty ? "Orb" : agentName }
-    private var canSend: Bool { !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var canSend: Bool {
+        !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !pendingAttachments.isEmpty
+    }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -72,10 +89,15 @@ struct ChatView: View {
                     }
                 }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if selectionMode {
-                        selectionBar
-                    } else {
-                        inputBar
+                    VStack(spacing: 6) {
+                        if !pendingAttachments.isEmpty && !selectionMode {
+                            attachmentsRow
+                        }
+                        if selectionMode {
+                            selectionBar
+                        } else {
+                            inputBar
+                        }
                     }
                 }
             }
@@ -94,6 +116,20 @@ struct ChatView: View {
         }
         .sheet(isPresented: $showSettings) {
             AgentSettingsView()
+        }
+        .photosPicker(
+            isPresented: $showPhotoPicker,
+            selection: $photoSelection,
+            matching: .images
+        )
+        .onChange(of: photoSelection) { _, items in
+            guard !items.isEmpty else { return }
+            Task { await loadPhotos(items) }
+        }
+        .sheet(isPresented: $showDocumentPicker) {
+            DocumentPickerSheet { urls in
+                loadDocuments(urls)
+            }
         }
         .alert("Vider la conversation ?", isPresented: $showClearConfirm) {
             Button("Tout effacer", role: .destructive) { clearChat() }
@@ -272,17 +308,24 @@ struct ChatView: View {
                 .accessibilityLabel(isSelected ? "Désélectionner" : "Sélectionner")
             }
             if message.isUser { Spacer(minLength: 46) }
-            Text(message.text)
-                .font(.body)
-                .foregroundStyle(message.isUser ? Color.orbBubbleUserText : Color.orbText)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(
-                    message.isUser ? Color.orbBubbleUser : Color.orbBubbleAgent,
-                    in: RoundedRectangle(cornerRadius: 20, style: .continuous)
-                )
-                .fixedSize(horizontal: false, vertical: true)
-                .opacity(selectionMode && !isSelected ? 0.45 : 1)
+            VStack(alignment: .leading, spacing: 4) {
+                if let attachmentName = message.attachmentName {
+                    Label(attachmentName, systemImage: "paperclip")
+                        .font(.caption2.weight(.semibold))
+                        .opacity(0.75)
+                }
+                Text(message.text)
+            }
+            .font(.body)
+            .foregroundStyle(message.isUser ? Color.orbBubbleUserText : Color.orbText)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(
+                message.isUser ? Color.orbBubbleUser : Color.orbBubbleAgent,
+                in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+            )
+            .fixedSize(horizontal: false, vertical: true)
+            .opacity(selectionMode && !isSelected ? 0.45 : 1)
                 .onTapGesture {
                     if selectionMode {
                         toggleSelection(message.id)
@@ -360,8 +403,78 @@ struct ChatView: View {
 
     /// Barre d'envoi flottante : champ en matériau dépoli et bouton rond en verre
     /// liquide natif. Aucun bandeau opaque derrière — la conversation défile dessous.
+    private var attachmentsRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(pendingAttachments) { attachment in
+                    HStack(spacing: 6) {
+                        if let preview = attachment.preview {
+                            Image(uiImage: preview)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: 26, height: 26)
+                                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        } else {
+                            Image(systemName: "doc.fill")
+                                .font(.caption)
+                                .foregroundStyle(Color.orbText)
+                        }
+                        Text(attachment.filename)
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(Color.orbText)
+                            .lineLimit(1)
+                            .frame(maxWidth: 120, alignment: .leading)
+                        Button {
+                            pendingAttachments.removeAll { $0.id == attachment.id }
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 14))
+                                .foregroundStyle(Color.orbSecondaryText)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Retirer la pièce jointe")
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background {
+                        Capsule()
+                            .fill(.ultraThinMaterial)
+                            .overlay(Capsule().strokeBorder(Color.orbSeparator.opacity(0.7), lineWidth: 0.5))
+                    }
+                }
+            }
+            .padding(.horizontal, 14)
+        }
+        .frame(maxHeight: 40)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
+
     private var inputBar: some View {
-        HStack(alignment: .bottom, spacing: 10) {
+        HStack(alignment: .bottom, spacing: 8) {
+            Button {
+                showPhotoPicker = true
+            } label: {
+                Image(systemName: "paperclip")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color.orbText)
+                    .frame(width: 34, height: 34)
+            }
+            .buttonStyle(.glass)
+            .buttonBorderShape(.circle)
+            .accessibilityLabel("Joindre une photo")
+
+            Button {
+                showDocumentPicker = true
+            } label: {
+                Image(systemName: "doc.badge.plus")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color.orbText)
+                    .frame(width: 34, height: 34)
+            }
+            .buttonStyle(.glass)
+            .buttonBorderShape(.circle)
+            .accessibilityLabel("Joindre un document")
+
             TextField("Message à \(displayName)…", text: $draft)
                 .focused($inputFocused)
                 .submitLabel(.send)
@@ -375,9 +488,9 @@ struct ChatView: View {
                 }
             Button(action: send) {
                 Image(systemName: "arrow.up")
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(Color.orbText)
-                    .frame(width: 40, height: 40)
+                    .frame(width: 34, height: 34)
             }
             .buttonStyle(.glass)
             .buttonBorderShape(.circle)
@@ -428,29 +541,85 @@ struct ChatView: View {
 
     private func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+        let attachments = pendingAttachments
+        guard !text.isEmpty || !attachments.isEmpty else { return }
         let formatter = DateFormatter()
         formatter.dateFormat = "HH:mm"
         let time = formatter.string(from: Date())
-        messages.append(ChatMessage(text: text, isUser: true, time: time))
+        let attachmentLabel = attachments.isEmpty
+            ? nil
+            : (attachments.count == 1 ? attachments[0].filename : "\(attachments.count) pièces jointes")
+        let displayText = text.isEmpty ? (attachmentLabel ?? "") : text
+        messages.append(ChatMessage(text: displayText, isUser: true, time: time, attachmentName: attachmentLabel))
         draft = ""
+        pendingAttachments = []
+        photoSelection = []
         let history = messages
+        let payloads = attachments.map {
+            OrbAttachmentPayload(filename: $0.filename, mimeType: $0.mimeType, dataBase64: $0.data.base64EncodedString())
+        }
         Task { @MainActor in
             if let orbClient = OrbPlatformClient.configured() {
-                await sendViaAdapter(client: orbClient, text: text, time: time)
+                await sendViaAdapter(client: orbClient, text: displayText, time: time, attachments: payloads)
             } else if let client = HermesClient.configured() {
                 await streamReply(client: client, history: history, time: time)
             } else {
-                await demoReply(for: text, time: time)
+                await demoReply(for: displayText, time: time)
             }
         }
     }
 
-    private func sendViaAdapter(client: OrbPlatformClient, text: String, time: String) async {
+    private func loadPhotos(_ items: [PhotosPickerItem]) async {
+        for item in items {
+            guard let data = try? await item.loadTransferable(type: Data.self),
+                  let image = UIImage(data: data),
+                  let jpeg = compressedJPEG(image) else { continue }
+            let stamp = Int(Date().timeIntervalSince1970)
+            pendingAttachments.append(PendingAttachment(
+                filename: "photo-\(stamp).jpg",
+                mimeType: "image/jpeg",
+                data: jpeg,
+                preview: image
+            ))
+        }
+        photoSelection = []
+    }
+
+    private func loadDocuments(_ urls: [URL]) {
+        for url in urls {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            guard let data = try? Data(contentsOf: url), data.count <= 8 * 1024 * 1024 else { continue }
+            let type = UTType(filenameExtension: url.pathExtension)
+            pendingAttachments.append(PendingAttachment(
+                filename: url.lastPathComponent,
+                mimeType: type?.preferredMIMEType ?? "application/octet-stream",
+                data: data,
+                preview: nil
+            ))
+        }
+    }
+
+    private func compressedJPEG(_ image: UIImage) -> Data? {
+        let maxDimension: CGFloat = 1600
+        let size = image.size
+        let scale = max(size.width, size.height) > maxDimension
+            ? maxDimension / max(size.width, size.height)
+            : 1
+        guard scale < 1 else { return image.jpegData(compressionQuality: 0.8) }
+        let newSize = CGSize(width: size.width * scale, height: size.height * scale)
+        let renderer = UIGraphicsImageRenderer(size: newSize)
+        let resized = renderer.image { _ in
+            image.draw(in: CGRect(origin: .zero, size: newSize))
+        }
+        return resized.jpegData(compressionQuality: 0.8)
+    }
+
+    private func sendViaAdapter(client: OrbPlatformClient, text: String, time: String, attachments: [OrbAttachmentPayload] = []) async {
         isAgentTyping = true
         let sentCount = messages.count
         do {
-            try await client.sendMessage(text: text)
+            try await client.sendMessage(text: text, attachments: attachments)
         } catch {
             isAgentTyping = false
             messages.append(ChatMessage(
@@ -554,6 +723,48 @@ struct ChatView: View {
         try? await Task.sleep(nanoseconds: 1_400_000_000)
         messages.append(ChatMessage(text: reply, isUser: false, time: time))
         isAgentTyping = false
+    }
+}
+
+/// Sélecteur de documents (Fichiers) présenté en feuille.
+struct DocumentPickerSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let onPick: ([URL]) -> Void
+
+    var body: some View {
+        DocumentPicker { urls in
+            onPick(urls)
+            dismiss()
+        }
+    }
+}
+
+struct DocumentPicker: UIViewControllerRepresentable {
+    let onPick: ([URL]) -> Void
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let controller = UIDocumentPickerViewController(forOpeningContentTypes: [UTType.item], asCopy: true)
+        controller.allowsMultipleSelection = true
+        controller.delegate = context.coordinator
+        return controller
+    }
+
+    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onPick: onPick)
+    }
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        let onPick: ([URL]) -> Void
+
+        init(onPick: @escaping ([URL]) -> Void) {
+            self.onPick = onPick
+        }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            onPick(urls)
+        }
     }
 }
 

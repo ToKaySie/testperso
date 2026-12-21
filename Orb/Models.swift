@@ -5,12 +5,15 @@ struct ChatMessage: Identifiable, Equatable, Codable {
     var text: String
     let isUser: Bool
     let time: String
+    /// Nom du fichier joint (affiché dans la bulle), nil pour un message texte simple.
+    var attachmentName: String? = nil
 
-    init(id: UUID = UUID(), text: String, isUser: Bool, time: String) {
+    init(id: UUID = UUID(), text: String, isUser: Bool, time: String, attachmentName: String? = nil) {
         self.id = id
         self.text = text
         self.isUser = isUser
         self.time = time
+        self.attachmentName = attachmentName
     }
 
     static let samples: [ChatMessage] = [

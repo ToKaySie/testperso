@@ -1,5 +1,34 @@
 import Foundation
 
+/// Pièce jointe envoyée au plugin Orb (base64) : l'agent la reçoit sur le VPS.
+struct OrbAttachmentPayload: Codable, Sendable {
+    let filename: String
+    let mimeType: String
+    let dataBase64: String
+
+    enum CodingKeys: String, CodingKey {
+        case filename
+        case mimeType = "mime_type"
+        case dataBase64 = "data_base64"
+    }
+}
+
+private struct SendMessageBody: Encodable {
+    let chatID: String
+    let userID: String
+    let text: String
+    let messageID: String
+    let attachments: [OrbAttachmentPayload]?
+
+    enum CodingKeys: String, CodingKey {
+        case chatID = "chat_id"
+        case userID = "user_id"
+        case text
+        case messageID = "message_id"
+        case attachments
+    }
+}
+
 struct MailboxMessage: Decodable, Identifiable, Sendable {
     let seq: Int
     let text: String
@@ -140,18 +169,19 @@ struct OrbPlatformClient: Sendable {
         guard http.statusCode == 200 else { throw HermesError.badStatus(http.statusCode) }
     }
 
-    func sendMessage(text: String) async throws {
+    func sendMessage(text: String, attachments: [OrbAttachmentPayload] = []) async throws {
         var request = URLRequest(url: baseURL.appendingPathComponent("orb/messages"))
         request.httpMethod = "POST"
-        request.timeoutInterval = 30
+        request.timeoutInterval = 60
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        let body: [String: String] = [
-            "chat_id": "nathan",
-            "user_id": "nathan",
-            "text": text,
-            "message_id": UUID().uuidString
-        ]
+        let body = SendMessageBody(
+            chatID: "nathan",
+            userID: "nathan",
+            text: text,
+            messageID: UUID().uuidString,
+            attachments: attachments.isEmpty ? nil : attachments
+        )
         request.httpBody = try JSONEncoder().encode(body)
         let (_, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw HermesError.invalidBaseURL }

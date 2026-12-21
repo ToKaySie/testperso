@@ -17,11 +17,14 @@ processus gateway.
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
 import hmac
 import json
 import os
+import re
 import time
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -153,6 +156,120 @@ async def _standalone_send(pconfig, chat_id, message, *, thread_id=None, media_f
         return {"error": f"Orb standalone send failed: {exc}"}
 
 
+_MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024
+_MAX_TOTAL_ATTACHMENT_BYTES = 25 * 1024 * 1024
+_MAX_ATTACHMENTS = 10
+
+
+def _hermes_home() -> Path:
+    try:
+        from hermes_constants import get_hermes_home  # type: ignore
+
+        return Path(get_hermes_home())
+    except Exception:
+        return Path(os.environ.get("HERMES_HOME", Path.home() / ".hermes"))
+
+
+def _attachments_dir() -> Path:
+    raw = os.environ.get("ORB_ATTACHMENTS_PATH", "").strip()
+    if raw:
+        return Path(raw)
+    return _hermes_home() / "orb" / "attachments"
+
+
+def _save_attachments(raw: Any) -> list[tuple[Path, str, str]]:
+    """Sauvegarde les pièces jointes base64 de l'app dans ~/.hermes/orb/attachments/."""
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        raise ValueError("attachments doit être une liste")
+    if len(raw) > _MAX_ATTACHMENTS:
+        raise ValueError(f"maximum {_MAX_ATTACHMENTS} pièces jointes par message")
+    directory = _attachments_dir()
+    directory.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(directory, 0o700)
+    except OSError:
+        pass
+    saved: list[tuple[Path, str, str]] = []
+    total = 0
+    for item in raw:
+        if not isinstance(item, dict):
+            raise ValueError("chaque pièce jointe doit être un objet")
+        encoded = str(item.get("data_base64") or "")
+        if not encoded:
+            raise ValueError("data_base64 requis pour chaque pièce jointe")
+        try:
+            data = base64.b64decode(encoded, validate=True)
+        except Exception as exc:
+            raise ValueError("data_base64 invalide") from exc
+        if len(data) > _MAX_ATTACHMENT_BYTES:
+            raise ValueError("pièce jointe trop volumineuse (8 Mo maximum par fichier)")
+        total += len(data)
+        if total > _MAX_TOTAL_ATTACHMENT_BYTES:
+            raise ValueError("total des pièces jointes trop volumineux (25 Mo maximum)")
+        filename = re.sub(r"[^A-Za-z0-9._-]+", "_", str(item.get("filename") or "fichier")).strip("._") or "fichier"
+        mime = str(item.get("mime_type") or item.get("mime") or "application/octet-stream")
+        path = directory / f"{uuid.uuid4().hex[:12]}-{filename}"
+        path.write_bytes(data)
+        saved.append((path, filename, mime))
+    return saved
+
+
+def _make_media_file(path: Path, filename: str, mime: str):
+    """Construit un MediaFile Hermes si le type existe, sinon None (défensif)."""
+    try:
+        from gateway.platforms.event import MediaFile  # type: ignore
+    except Exception:
+        return None
+    import dataclasses
+
+    values = {
+        "path": str(path),
+        "file_path": str(path),
+        "filepath": str(path),
+        "filename": filename,
+        "name": filename,
+        "mime_type": mime,
+        "content_type": mime,
+        "mime": mime,
+        "media_type": mime,
+        "size": path.stat().st_size if path.exists() else 0,
+    }
+    try:
+        if dataclasses.is_dataclass(MediaFile):
+            names = {f.name for f in dataclasses.fields(MediaFile)}
+            return MediaFile(**{k: v for k, v in values.items() if k in names})
+        return MediaFile(str(path))  # type: ignore[call-arg]
+    except Exception:
+        return None
+
+
+def _attach_media_files(event_kwargs: dict[str, Any], saved: list[tuple[Path, str, str]]) -> None:
+    """Ajoute media_files/attachments à l'événement si MessageEvent les supporte."""
+    import dataclasses
+
+    try:
+        field_names = (
+            {f.name for f in dataclasses.fields(MessageEvent)}
+            if dataclasses.is_dataclass(MessageEvent)
+            else set()
+        )
+    except Exception:
+        field_names = set()
+    media_files = []
+    for path, filename, mime in saved:
+        media = _make_media_file(path, filename, mime)
+        if media is not None:
+            media_files.append(media)
+    if not media_files:
+        return
+    if "media_files" in field_names:
+        event_kwargs["media_files"] = media_files
+    elif "attachments" in field_names:
+        event_kwargs["attachments"] = media_files
+
+
 def check_requirements() -> bool:
     if not get_scoped_secret("ORB_TOKEN", "").strip():
         return False
@@ -278,8 +395,15 @@ class OrbAdapter(BasePlatformAdapter):
         except Exception:
             return web.json_response({"error": "invalid json"}, status=400)
         text = str(body.get("text") or "").strip()
-        if not text:
+        try:
+            saved = _save_attachments(body.get("attachments"))
+        except ValueError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+        if not text and not saved:
             return web.json_response({"error": "text is required"}, status=400)
+        if saved:
+            paths = ", ".join(str(p) for p, _name, _mime in saved)
+            text = f"{text}\n\n[Pièce(s) jointe(s) de Nathan : {paths}]".strip()
         chat_id = str(body.get("chat_id") or self.home_channel or _DEFAULT_CHAT_ID)
         user_id = str(body.get("user_id") or _DEFAULT_USER_ID)
         message_id = str(body.get("message_id") or hashlib.sha256(f"{time.time()}:{text}".encode()).hexdigest()[:16])
@@ -291,12 +415,15 @@ class OrbAdapter(BasePlatformAdapter):
             user_id=user_id,
             user_name="Nathan",
         )
-        event = MessageEvent(
-            text=text,
-            message_type=MessageType.TEXT,
-            source=source,
-            message_id=message_id,
-        )
+        event_kwargs: dict[str, Any] = {
+            "text": text,
+            "message_type": MessageType.TEXT,
+            "source": source,
+            "message_id": message_id,
+        }
+        if saved:
+            _attach_media_files(event_kwargs, saved)
+        event = MessageEvent(**event_kwargs)
         try:
             await self.handle_message(event)
         except Exception as exc:  # noqa: BLE001
