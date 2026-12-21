@@ -13,53 +13,53 @@ struct ChatView: View {
     @FocusState private var inputFocused: Bool
 
     var body: some View {
-        VStack(spacing: 0) {
-            ZStack(alignment: .topTrailing) {
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        LazyVStack(spacing: 10) {
-                            ForEach(messages) { message in
-                                messageRow(message).id(message.id)
-                            }
-                            if isAgentTyping {
-                                typingRow.id("typing")
-                            }
-                            Color.clear.frame(height: 1).id("bottom")
+        ZStack(alignment: .topTrailing) {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(spacing: 10) {
+                        ForEach(messages) { message in
+                            messageRow(message).id(message.id)
                         }
-                        .padding(.horizontal, 16)
-                        .padding(.top, 112)
-                        .padding(.bottom, 8)
-                    }
-                    .scrollDismissesKeyboard(.interactively)
-                    .onAppear {
-                        if !LaunchOptions.topInitial {
-                            proxy.scrollTo("bottom", anchor: .bottom)
+                        if isAgentTyping {
+                            typingRow.id("typing")
                         }
+                        Color.clear.frame(height: 1).id("bottom")
                     }
-                    .onChange(of: messages.count) { _, _ in
+                    .padding(.horizontal, 16)
+                    .padding(.top, 112)
+                    .padding(.bottom, 92)
+                }
+                .scrollDismissesKeyboard(.interactively)
+                .onAppear {
+                    if !LaunchOptions.topInitial {
+                        proxy.scrollTo("bottom", anchor: .bottom)
+                    }
+                }
+                .onChange(of: messages.count) { _, _ in
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        proxy.scrollTo("bottom", anchor: .bottom)
+                    }
+                }
+                .onChange(of: isAgentTyping) { _, typing in
+                    if typing {
                         withAnimation(.easeOut(duration: 0.2)) {
-                            proxy.scrollTo("bottom", anchor: .bottom)
-                        }
-                    }
-                    .onChange(of: isAgentTyping) { _, typing in
-                        if typing {
-                            withAnimation(.easeOut(duration: 0.2)) {
-                                proxy.scrollTo("typing", anchor: .bottom)
-                            }
+                            proxy.scrollTo("typing", anchor: .bottom)
                         }
                     }
                 }
-
-                headerOverlay
-
-                OrbHeaderButton(systemName: "ellipsis") {
-                    showSettings = true
-                }
-                .accessibilityLabel("Réglages")
-                .padding(.top, 14)
-                .padding(.trailing, 18)
             }
+
+            headerOverlay
+
+            OrbHeaderButton(systemName: "ellipsis") {
+                showSettings = true
+            }
+            .accessibilityLabel("Réglages")
+            .padding(.top, 14)
+            .padding(.trailing, 18)
+
             inputBar
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         }
         .background(Color.orbBackground.ignoresSafeArea())
         .task { await mailboxPollingLoop() }
@@ -139,6 +139,8 @@ struct ChatView: View {
         .frame(maxWidth: .infinity)
     }
 
+    /// Barre d'envoi flottante : champ et bouton en Liquid Glass,
+    /// aucun fond de bandeau derrière — la conversation défile dessous.
     private var inputBar: some View {
         HStack(alignment: .bottom, spacing: 10) {
             TextField("Message à Orb…", text: $draft, axis: .vertical)
@@ -146,14 +148,13 @@ struct ChatView: View {
                 .focused($inputFocused)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 11)
-                .background(Color.orbSurface, in: Capsule())
-                .overlay(Capsule().strokeBorder(Color.orbSeparator, lineWidth: 0.5))
+                .glassEffect(.regular.interactive(), in: .capsule)
             Button(action: send) {
                 Image(systemName: "arrow.up")
                     .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(Color.orbBubbleUserText)
+                    .foregroundStyle(Color.orbText)
                     .frame(width: 40, height: 40)
-                    .background(Color.orbBubbleUser, in: Circle())
+                    .glassEffect(.regular.interactive(), in: .circle)
             }
             .buttonStyle(.plain)
             .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -161,9 +162,7 @@ struct ChatView: View {
             .accessibilityLabel("Envoyer")
         }
         .padding(.horizontal, 14)
-        .padding(.top, 8)
-        .padding(.bottom, 6)
-        .background(Color.orbBackground)
+        .padding(.bottom, 8)
     }
 
     private func send() {
