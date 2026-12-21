@@ -14,39 +14,50 @@ struct ChatView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(spacing: 10) {
-                        ForEach(messages) { message in
-                            messageRow(message).id(message.id)
+            ZStack(alignment: .topTrailing) {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(spacing: 10) {
+                            ForEach(messages) { message in
+                                messageRow(message).id(message.id)
+                            }
+                            if isAgentTyping {
+                                typingRow.id("typing")
+                            }
+                            Color.clear.frame(height: 1).id("bottom")
                         }
-                        if isAgentTyping {
-                            typingRow.id("typing")
+                        .padding(.horizontal, 16)
+                        .padding(.top, 112)
+                        .padding(.bottom, 8)
+                    }
+                    .scrollDismissesKeyboard(.interactively)
+                    .onAppear {
+                        if !LaunchOptions.topInitial {
+                            proxy.scrollTo("bottom", anchor: .bottom)
                         }
-                        Color.clear.frame(height: 1).id("bottom")
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 8)
-                }
-                .scrollDismissesKeyboard(.interactively)
-                .onAppear {
-                    if !LaunchOptions.topInitial {
-                        proxy.scrollTo("bottom", anchor: .bottom)
-                    }
-                }
-                .onChange(of: messages.count) { _, _ in
-                    withAnimation(.easeOut(duration: 0.2)) {
-                        proxy.scrollTo("bottom", anchor: .bottom)
-                    }
-                }
-                .onChange(of: isAgentTyping) { _, typing in
-                    if typing {
+                    .onChange(of: messages.count) { _, _ in
                         withAnimation(.easeOut(duration: 0.2)) {
-                            proxy.scrollTo("typing", anchor: .bottom)
+                            proxy.scrollTo("bottom", anchor: .bottom)
+                        }
+                    }
+                    .onChange(of: isAgentTyping) { _, typing in
+                        if typing {
+                            withAnimation(.easeOut(duration: 0.2)) {
+                                proxy.scrollTo("typing", anchor: .bottom)
+                            }
                         }
                     }
                 }
+
+                headerOverlay
+
+                OrbHeaderButton(systemName: "ellipsis") {
+                    showSettings = true
+                }
+                .accessibilityLabel("Réglages")
+                .padding(.top, 14)
+                .padding(.trailing, 18)
             }
             inputBar
         }
@@ -60,15 +71,27 @@ struct ChatView: View {
         }
     }
 
-    private var header: some View {
-        ZStack(alignment: .topTrailing) {
+    /// Profil flottant au-dessus de la conversation : aucun fond de barre,
+    /// seuls l'icône (rond Liquid Glass) et l'étiquette nom/statut
+    /// (capsule Liquid Glass) existent. Les messages défilent dessous.
+    private var headerOverlay: some View {
+        VStack(spacing: 6) {
             Button {
                 showProfile = true
             } label: {
-                VStack(spacing: 2) {
-                    Image(systemName: agentSymbol)
-                        .font(.system(size: 28, weight: .semibold))
-                        .foregroundStyle(Color.orbText)
+                Image(systemName: agentSymbol)
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(Color.orbText)
+                    .frame(width: 46, height: 46)
+                    .glassEffect(.regular.interactive(), in: .circle)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Profil de \(agentName.isEmpty ? "Orb" : agentName)")
+
+            Button {
+                showProfile = true
+            } label: {
+                VStack(spacing: 1) {
                     Text(agentName.isEmpty ? "Orb" : agentName)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Color.orbText)
@@ -79,20 +102,15 @@ struct ChatView: View {
                             .foregroundStyle(Color.orbSecondaryText)
                     }
                 }
-                .frame(maxWidth: .infinity)
-                .contentShape(Rectangle())
+                .padding(.horizontal, 16)
+                .padding(.vertical, 7)
+                .glassEffect(.regular.interactive(), in: .capsule)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Profil de \(agentName.isEmpty ? "Orb" : agentName)")
-
-            OrbHeaderButton(systemName: "ellipsis") {
-                showSettings = true
-            }
-            .accessibilityLabel("Réglages")
         }
-        .padding(.horizontal, 18)
-        .padding(.top, 6)
-        .padding(.bottom, 2)
+        .frame(maxWidth: .infinity)
+        .padding(.top, 10)
     }
 
     private var typingRow: some View {
