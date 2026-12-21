@@ -67,14 +67,14 @@ struct ChatView: View {
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(Color.orbText)
                     .frame(width: 36, height: 36)
-                    .glassEffect(.regular.interactive(), in: .circle)
+                    .glassEffect(.regular, in: .circle)
             }
             .accessibilityLabel("Options de la conversation")
             .padding(.top, 14)
             .padding(.trailing, 18)
-
+        }
+        .overlay(alignment: .bottom) {
             inputBar
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         }
         .background(Color.orbBackground.ignoresSafeArea())
         .task { await mailboxPollingLoop() }
@@ -163,7 +163,11 @@ struct ChatView: View {
                 .focused($inputFocused)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 11)
-                .glassEffect(.regular, in: .capsule)
+                .background {
+                    Capsule()
+                        .glassEffect(.regular, in: .capsule)
+                        .allowsHitTesting(false)
+                }
             Button(action: send) {
                 Image(systemName: "arrow.up")
                     .font(.system(size: 15, weight: .bold))
