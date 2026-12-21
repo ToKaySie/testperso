@@ -11,12 +11,6 @@ struct TasksView: View {
                 Text("À venir")
                     .font(.title3.bold())
                 Spacer()
-                if let status = store.syncStatus {
-                    Text(status)
-                        .font(.caption2)
-                        .foregroundStyle(Color.orbSecondaryText)
-                        .lineLimit(1)
-                }
             }
             .padding(.horizontal, 22)
             taskCard

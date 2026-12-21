@@ -11,6 +11,8 @@ struct ChatView: View {
     @State private var showSettings = false
     @State private var showClearConfirm = false
     @State private var showOptions = false
+    @State private var optionsOpenedAt = Date.distantPast
+    @State private var isPurgingMailbox = false
     @State private var isAgentTyping: Bool = LaunchOptions.typingInitial
     @State private var mailboxCursor: Int = UserDefaults.standard.integer(forKey: "orbMailboxCursor")
     @State private var chatGeneration = 0
@@ -73,6 +75,8 @@ struct ChatView: View {
                 }
             }
 
+            topFade
+
             headerLayer
 
             if showOptions {
@@ -99,6 +103,24 @@ struct ChatView: View {
     }
 
     // MARK: - En-tête flottant
+
+    /// Dégradé doux derrière la barre d'état et l'en-tête flottant pour que les
+    /// messages qui défilent ne se superposent pas à l'heure ni au profil.
+    private var topFade: some View {
+        LinearGradient(
+            stops: [
+                .init(color: Color.orbBackground, location: 0.0),
+                .init(color: Color.orbBackground.opacity(0.97), location: 0.58),
+                .init(color: Color.orbBackground.opacity(0.0), location: 1.0)
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        .frame(height: 196)
+        .frame(maxWidth: .infinity)
+        .ignoresSafeArea(edges: .top)
+        .allowsHitTesting(false)
+    }
 
     /// Profil flottant en overlay Liquid Glass : rond pour l'icône + capsule pour
     /// le nom et le statut, et bouton « … » en verre à droite. Aucun fond
@@ -144,19 +166,12 @@ struct ChatView: View {
 
             HStack {
                 Spacer()
-                Button {
+                OrbHeaderButton(systemName: "ellipsis") {
+                    optionsOpenedAt = Date()
                     withAnimation(.snappy(duration: 0.2)) {
                         showOptions.toggle()
                     }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(Color.orbText)
-                        .frame(width: 36, height: 36)
-                        .glassEffect(.regular.interactive(), in: .circle)
                 }
-                .buttonStyle(.plain)
-                .contentShape(Circle())
                 .accessibilityLabel("Options de la conversation")
             }
             .padding(.top, 14)
@@ -171,6 +186,9 @@ struct ChatView: View {
                 .ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture {
+                    // Ignore le tout premier tap qui vient d'ouvrir le menu (sinon
+                    // le voile se referme dans la même interaction).
+                    guard Date().timeIntervalSince(optionsOpenedAt) > 0.35 else { return }
                     withAnimation(.easeOut(duration: 0.15)) {
                         showOptions = false
                     }
@@ -311,10 +329,12 @@ struct ChatView: View {
         draft = ""
         isAgentTyping = false
         chatGeneration += 1
+        isPurgingMailbox = true
         ChatStore.clear()
 
         let startCursor = mailboxCursor
         Task { @MainActor in
+            defer { isPurgingMailbox = false }
             guard let client = OrbPlatformClient.configured() else { return }
             // Purge la mailbox : on récupère le curseur courant sans rien afficher,
             // puis on acquitte tout pour que les anciens messages ne reviennent pas.
@@ -374,9 +394,10 @@ struct ChatView: View {
         guard let client = OrbPlatformClient.configured() else { return }
         while !Task.isCancelled {
             let generation = chatGeneration
+            let wasPurging = isPurgingMailbox
             do {
                 let result = try await client.pollMessages(after: mailboxCursor, waitSeconds: 20)
-                if generation != chatGeneration {
+                if generation != chatGeneration || wasPurging || isPurgingMailbox {
                     // La conversation a été vidée pendant le long-poll : on jette
                     // les messages de l'ancienne génération et on acquitte.
                     if result.cursor > mailboxCursor {

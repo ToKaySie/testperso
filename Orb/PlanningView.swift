@@ -77,6 +77,12 @@ struct PlanningView: View {
                             .controlSize(.mini)
                     }
                 }
+                if let status = store.syncStatus, !status.isEmpty {
+                    Text(status)
+                        .font(.caption2)
+                        .foregroundStyle(Color.orbSecondaryText)
+                        .lineLimit(1)
+                }
             }
             Spacer()
             OrbHeaderButton(systemName: "plus") {
@@ -528,7 +534,7 @@ struct PlanningItemEditorSheet: View {
                     }
                 }
             }
-            .navigationTitle(existingID == nil ? "Nouvel élément" : "Modifier")
+            .navigationTitle(existingID == nil ? "Ajouter" : "Modifier")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

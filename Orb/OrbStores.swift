@@ -40,7 +40,7 @@ final class OrbPlanningStore: ObservableObject {
     @Published var isSyncing = false
     @Published var lastSyncedAt: Date?
 
-    private let cacheKey = "orbPlanningCache"
+    private let cacheKey = "orbPlanningCacheV2"
     private var isDirty = false
     private var isPushing = false
 
@@ -149,8 +149,10 @@ final class OrbPlanningStore: ObservableObject {
     private func refreshOnce() async throws {
         guard let client = OrbPlatformClient.configured() else { return }
         let remote = try await client.getPlanning()
-        if !isDirty && remote.revision >= revision {
-            apply(remote)
+        if !isDirty {
+            if remote != snapshot() {
+                apply(remote)
+            }
             syncStatus = nil
             lastSyncedAt = Date()
         }

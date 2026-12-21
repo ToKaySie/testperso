@@ -12,6 +12,14 @@ struct VaultView: View {
 
     private var entries: [VaultEntry] { store.entries }
 
+    private var headerSubtitle: String {
+        if entries.isEmpty { return "Aucun accès" }
+        if let status = store.syncStatus, status.contains("non synchronisé") {
+            return "\(entries.count) accès · non synchronisé"
+        }
+        return "\(entries.count) accès · synchronisés avec Hermes"
+    }
+
     private var filteredEntries: [VaultEntry] {
         let search = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if search.isEmpty { return entries }
@@ -67,7 +75,7 @@ struct VaultView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Vault")
                     .font(.system(size: 34, weight: .bold))
-                Text(entries.isEmpty ? "Aucun accès" : "\(entries.count) accès · synchronisés avec Hermes")
+                Text(headerSubtitle)
                     .font(.subheadline)
                     .foregroundStyle(Color.orbSecondaryText)
             }
@@ -97,7 +105,7 @@ struct VaultView: View {
                     Text(status)
                         .font(.caption2)
                         .foregroundStyle(Color.orbSecondaryText)
-                        .lineLimit(1)
+                        .lineLimit(2)
                 }
             }
             Spacer(minLength: 0)
