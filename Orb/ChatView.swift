@@ -117,58 +117,55 @@ struct ChatView: View {
         .allowsHitTesting(false)
     }
 
-    /// Profil flottant en overlay Liquid Glass : ligne avatar centré + bouton
-    /// « … » en verre à droite, puis capsule nom/statut. Aucun fond rectangulaire,
-    /// la conversation reste visible derrière.
+    /// Profil flottant en overlay Liquid Glass : rond pour l'icône, puis capsule
+    /// nom/statut accompagnée du bouton « … » en verre (menu natif UIKit).
+    /// Aucun fond rectangulaire, la conversation reste visible derrière.
     private var headerLayer: some View {
         VStack(spacing: 6) {
-            HStack(spacing: 0) {
-                Color.clear
-                    .frame(width: 36, height: 36)
-                    .accessibilityHidden(true)
+            Button {
+                showProfile = true
+            } label: {
+                Image(systemName: agentSymbol)
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(Color.orbText)
+                    .frame(width: 46, height: 46)
+                    .glassEffect(.regular.interactive(), in: .circle)
+            }
+            .buttonStyle(.plain)
+            .contentShape(Circle())
+            .accessibilityLabel("Profil de \(displayName)")
+
+            HStack(spacing: 8) {
                 Spacer(minLength: 0)
                 Button {
                     showProfile = true
                 } label: {
-                    Image(systemName: agentSymbol)
-                        .font(.system(size: 24, weight: .semibold))
-                        .foregroundStyle(Color.orbText)
-                        .frame(width: 46, height: 46)
-                        .glassEffect(.regular.interactive(), in: .circle)
+                    VStack(spacing: 1) {
+                        Text(displayName)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color.orbText)
+                        Text(isAgentTyping ? "écrit…" : "en ligne")
+                            .font(.caption2)
+                            .foregroundStyle(Color.orbSecondaryText)
+                            .contentTransition(.opacity)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 7)
+                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .animation(.easeInOut(duration: 0.2), value: isAgentTyping)
                 }
                 .buttonStyle(.plain)
-                .contentShape(Circle())
+                .contentShape(Capsule())
                 .accessibilityLabel("Profil de \(displayName)")
-                Spacer(minLength: 0)
+
                 OrbMenuButton(
                     systemName: "ellipsis",
                     menu: optionsMenu,
                     accessibilityTitle: "Options de la conversation"
                 )
                 .frame(width: 36, height: 36)
+                Spacer(minLength: 0)
             }
-            .padding(.horizontal, 18)
-
-            Button {
-                showProfile = true
-            } label: {
-                VStack(spacing: 1) {
-                    Text(displayName)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color.orbText)
-                    Text(isAgentTyping ? "écrit…" : "en ligne")
-                        .font(.caption2)
-                        .foregroundStyle(Color.orbSecondaryText)
-                        .contentTransition(.opacity)
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 7)
-                .glassEffect(.regular.interactive(), in: .capsule)
-                .animation(.easeInOut(duration: 0.2), value: isAgentTyping)
-            }
-            .buttonStyle(.plain)
-            .contentShape(Capsule())
-            .accessibilityLabel("Profil de \(displayName)")
         }
         .padding(.top, 10)
         .frame(maxWidth: .infinity, alignment: .top)
