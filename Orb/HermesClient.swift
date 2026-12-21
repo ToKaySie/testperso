@@ -158,9 +158,8 @@ struct HermesClient: Sendable {
 
 enum KeychainStore {
     private static let service = "com.perso.orb.hermes"
-    private static let account = "apiKey"
 
-    static func save(_ value: String) {
+    static func save(_ value: String, account: String = "apiKey") {
         guard let data = value.data(using: .utf8) else { return }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
@@ -174,8 +173,8 @@ enum KeychainStore {
         SecItemAdd(attributes as CFDictionary, nil)
     }
 
-    static func read() -> String? {
-        var query: [String: Any] = [
+    static func read(account: String = "apiKey") -> String? {
+        let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,

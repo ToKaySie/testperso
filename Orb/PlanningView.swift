@@ -1,8 +1,8 @@
 import SwiftUI
 
 struct PlanningView: View {
-    @State private var events: [PlanEvent] = PlanEvent.samples
-    @State private var scheduleBlocks: [ScheduleBlock] = ScheduleBlock.samples
+    @ObservedObject var store: OrbPlanningStore
+
     @State private var selectedDay: Int = OrbCalendar.todayIndex
     @State private var subTab: Int = LaunchOptions.initialSubTab
     @State private var showSchedule: Bool = LaunchOptions.showScheduleInitial
@@ -27,7 +27,7 @@ struct PlanningView: View {
                             homeworkDaySection
                         }
                     } else {
-                        TasksView(events: events, scheduleBlocks: scheduleBlocks)
+                        TasksView(store: store)
                     }
                 }
                 .padding(.top, 8)
@@ -56,32 +56,13 @@ struct PlanningView: View {
     }
 
     private var subTabControl: some View {
-        HStack(spacing: 2) {
-            segmentButton(title: "Aujourd'hui", value: 0)
-            segmentButton(title: "Tâches", value: 1)
+        Picker("Vue de planification", selection: $subTab) {
+            Text("Aujourd'hui").tag(0)
+            Text("Tâches").tag(1)
         }
-        .padding(3)
-        .background(Color.orbSurfaceElevated, in: Capsule())
-        .overlay(Capsule().strokeBorder(Color.orbSeparator, lineWidth: 0.5))
+        .pickerStyle(.segmented)
+        .animation(.snappy(duration: 0.2), value: subTab)
         .padding(.horizontal, 18)
-    }
-
-    private func segmentButton(title: String, value: Int) -> some View {
-        let isSelected = subTab == value
-        return Button {
-            withAnimation(.snappy(duration: 0.18)) {
-                subTab = value
-            }
-        } label: {
-            Text(title)
-                .font(.subheadline.weight(isSelected ? .semibold : .regular))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
-                .foregroundStyle(isSelected ? Color.orbBubbleUserText : Color.orbText)
-                .background(isSelected ? Color.orbBubbleUser : Color.clear, in: Capsule())
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
     }
 
     private var scheduleToggle: some View {
@@ -103,6 +84,7 @@ struct PlanningView: View {
             .frame(maxWidth: .infinity)
             .padding(.horizontal, 16)
             .padding(.vertical, 11)
+            .contentShape(Capsule())
         }
         .buttonStyle(.glass)
         .padding(.horizontal, 18)
@@ -178,9 +160,7 @@ struct PlanningView: View {
                         .padding(.vertical, 10)
                         .contextMenu {
                             Button(role: .destructive) {
-                                withAnimation(.snappy) {
-                                    scheduleBlocks.removeAll { $0.id == block.id }
-                                }
+                                store.deleteScheduleBlock(block)
                             } label: {
                                 Label("Supprimer", systemImage: "trash")
                             }
@@ -198,7 +178,7 @@ struct PlanningView: View {
     }
 
     private var homeworkDaySection: some View {
-        let items = HomeworkItem.samples.filter { $0.dueWeekday == selectedDay }
+        let items = store.tasks.filter { $0.dueWeekday == selectedDay }
         return VStack(alignment: .leading, spacing: 10) {
             Text("Devoirs à rendre")
                 .font(.title3.bold())
@@ -232,6 +212,13 @@ struct PlanningView: View {
                         }
                         .padding(.horizontal, 14)
                         .padding(.vertical, 10)
+                        .contextMenu {
+                            Button(role: .destructive) {
+                                store.deleteTask(item)
+                            } label: {
+                                Label("Supprimer", systemImage: "trash")
+                            }
+                        }
                         if index < items.count - 1 {
                             Divider().overlay(Color.orbSeparator).padding(.leading, 62)
                         }
@@ -281,7 +268,7 @@ struct PlanningView: View {
                         .padding(.vertical, 10)
                         .contextMenu {
                             Button(role: .destructive) {
-                                delete(event)
+                                store.deleteEvent(event)
                             } label: {
                                 Label("Supprimer", systemImage: "trash")
                             }
@@ -301,17 +288,11 @@ struct PlanningView: View {
     // MARK: - Données
 
     private var todayTasks: [PlanEvent] {
-        events.filter { $0.repeatDaily || $0.weekday == selectedDay }
+        store.events.filter { $0.repeatDaily || $0.weekday == selectedDay }
             .sorted { $0.sortValue < $1.sortValue }
     }
 
     private func scheduleBlocks(for day: Int) -> [ScheduleBlock] {
-        scheduleBlocks.filter { $0.weekday == day }.sorted { $0.sortValue < $1.sortValue }
-    }
-
-    private func delete(_ event: PlanEvent) {
-        withAnimation(.snappy) {
-            events.removeAll { $0.id == event.id }
-        }
+        store.scheduleBlocks.filter { $0.weekday == day }.sorted { $0.sortValue < $1.sortValue }
     }
 }

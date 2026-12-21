@@ -1,10 +1,17 @@
 import Foundation
 
-struct ChatMessage: Identifiable, Equatable {
-    let id = UUID()
+struct ChatMessage: Identifiable, Equatable, Codable {
+    let id: UUID
     var text: String
     let isUser: Bool
     let time: String
+
+    init(id: UUID = UUID(), text: String, isUser: Bool, time: String) {
+        self.id = id
+        self.text = text
+        self.isUser = isUser
+        self.time = time
+    }
 
     static let samples: [ChatMessage] = [
         ChatMessage(text: "Bonjour Nathan 👋 Je suis Orb, ton agent personnel. Que puis-je faire pour toi ?", isUser: false, time: "09:38"),
@@ -37,14 +44,24 @@ struct ChatMessage: Identifiable, Equatable {
     ]
 }
 
-struct PlanEvent: Identifiable, Hashable {
-    let id = UUID()
+struct PlanEvent: Identifiable, Hashable, Codable {
+    let id: UUID
     var title: String
     var weekday: Int
     var hour: Int
     var minute: Int
     var symbol: String
     var repeatDaily: Bool = false
+
+    init(id: UUID = UUID(), title: String, weekday: Int, hour: Int, minute: Int, symbol: String, repeatDaily: Bool = false) {
+        self.id = id
+        self.title = title
+        self.weekday = weekday
+        self.hour = hour
+        self.minute = minute
+        self.symbol = symbol
+        self.repeatDaily = repeatDaily
+    }
 
     var timeLabel: String {
         String(format: "%02d:%02d", hour, minute)
@@ -69,13 +86,24 @@ struct PlanEvent: Identifiable, Hashable {
     ]
 }
 
-struct VaultEntry: Identifiable, Hashable {
-    let id = UUID()
+struct VaultEntry: Identifiable, Hashable, Codable {
+    let id: UUID
     var service: String
     var username: String
     var password: String
     var symbol: String
     var category: String
+    var site: String
+
+    init(id: UUID = UUID(), service: String, username: String, password: String, symbol: String, category: String, site: String = "") {
+        self.id = id
+        self.service = service
+        self.username = username
+        self.password = password
+        self.symbol = symbol
+        self.category = category
+        self.site = site
+    }
 
     static let samples: [VaultEntry] = [
         VaultEntry(service: "Wi‑Fi Maison", username: "orb-maison", password: "Lune-2026-Maison!", symbol: "wifi", category: "Réseau"),
@@ -85,7 +113,7 @@ struct VaultEntry: Identifiable, Hashable {
     ]
 }
 
-enum ScheduleKind: String, CaseIterable {
+enum ScheduleKind: String, CaseIterable, Codable {
     case cours = "Cours"
     case td = "TD"
     case tp = "TP"
@@ -105,8 +133,8 @@ enum ScheduleKind: String, CaseIterable {
     }
 }
 
-struct ScheduleBlock: Identifiable, Hashable {
-    let id = UUID()
+struct ScheduleBlock: Identifiable, Hashable, Codable {
+    let id: UUID
     var title: String
     var weekday: Int
     var startHour: Int
@@ -115,6 +143,18 @@ struct ScheduleBlock: Identifiable, Hashable {
     var endMinute: Int
     var location: String
     var kind: ScheduleKind
+
+    init(id: UUID = UUID(), title: String, weekday: Int, startHour: Int, startMinute: Int, endHour: Int, endMinute: Int, location: String, kind: ScheduleKind) {
+        self.id = id
+        self.title = title
+        self.weekday = weekday
+        self.startHour = startHour
+        self.startMinute = startMinute
+        self.endHour = endHour
+        self.endMinute = endMinute
+        self.location = location
+        self.kind = kind
+    }
 
     var timeRangeLabel: String {
         String(format: "%02d:%02d – %02d:%02d", startHour, startMinute, endHour, endMinute)
@@ -138,12 +178,20 @@ struct ScheduleBlock: Identifiable, Hashable {
     ]
 }
 
-struct HomeworkItem: Identifiable, Hashable {
-    let id = UUID()
+struct HomeworkItem: Identifiable, Hashable, Codable {
+    let id: UUID
     var title: String
     var subject: String
     var dueWeekday: Int
     var dueLabel: String
+
+    init(id: UUID = UUID(), title: String, subject: String, dueWeekday: Int, dueLabel: String) {
+        self.id = id
+        self.title = title
+        self.subject = subject
+        self.dueWeekday = dueWeekday
+        self.dueLabel = dueLabel
+    }
 
     static let samples: [HomeworkItem] = [
         HomeworkItem(title: "Exercices chapitre 4", subject: "Mathématiques", dueWeekday: 3, dueLabel: "Jeudi · 18:00"),

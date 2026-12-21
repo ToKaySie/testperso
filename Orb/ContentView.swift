@@ -4,16 +4,18 @@ struct ContentView: View {
     @AppStorage("orbTheme") private var orbTheme: String = LaunchOptions.themeInitial
 
     @State private var selectedTab = LaunchOptions.initialTab
+    @StateObject private var planningStore = OrbPlanningStore()
+    @StateObject private var vaultStore = OrbVaultStore()
 
     var body: some View {
         TabView(selection: $selectedTab) {
             ChatView()
                 .tabItem { Label("Messages", systemImage: "message.fill") }
                 .tag(0)
-            PlanningView()
+            PlanningView(store: planningStore)
                 .tabItem { Label("Planification", systemImage: "calendar") }
                 .tag(1)
-            VaultView()
+            VaultView(store: vaultStore)
                 .tabItem { Label("Vault", systemImage: "lock.fill") }
                 .tag(2)
         }
@@ -24,5 +26,7 @@ struct ContentView: View {
                 orbTheme = forcedTheme
             }
         }
+        .task { await planningStore.startSyncLoop() }
+        .task { await vaultStore.startSyncLoop() }
     }
 }

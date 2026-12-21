@@ -35,6 +35,15 @@ from gateway.platforms._shared import extra_or_secret, get_scoped_secret, seed_e
 from gateway.platforms.base import BasePlatformAdapter, SendResult
 from gateway.platforms.event import MessageEvent, MessageType
 
+try:
+    from .planning_store import default_planning_store
+    from .vault_bridge import list_entries as vault_list_entries
+    from .vault_bridge import sync_entries as vault_sync_entries
+except ImportError:  # chargé comme fichier simple dans les tests
+    from planning_store import default_planning_store
+    from vault_bridge import list_entries as vault_list_entries
+    from vault_bridge import sync_entries as vault_sync_entries
+
 _DEFAULT_CHAT_ID = "nathan"
 _DEFAULT_USER_ID = "nathan"
 _MAX_QUEUED = 500
@@ -188,6 +197,7 @@ class OrbAdapter(BasePlatformAdapter):
             extra.get("home_channel") or get_scoped_secret("ORB_HOME_CHANNEL", _DEFAULT_CHAT_ID) or _DEFAULT_CHAT_ID
         )
         self.store = _mailbox_from_config(config)
+        self.planning = default_planning_store()
         self._runner = None
         self._site = None
 
@@ -201,6 +211,10 @@ class OrbAdapter(BasePlatformAdapter):
         app.router.add_post("/orb/messages", self._handle_post_message)
         app.router.add_get("/orb/messages", self._handle_poll_messages)
         app.router.add_post("/orb/ack", self._handle_ack)
+        app.router.add_get("/orb/planning", self._handle_get_planning)
+        app.router.add_put("/orb/planning", self._handle_put_planning)
+        app.router.add_get("/orb/vault", self._handle_get_vault)
+        app.router.add_put("/orb/vault", self._handle_put_vault)
 
         self._runner = web.AppRunner(app)
         await self._runner.setup()
@@ -326,6 +340,79 @@ class OrbAdapter(BasePlatformAdapter):
             return web.json_response({"error": "invalid body"}, status=400)
         self.store.ack(after)
         return web.json_response({"ok": True})
+
+    # -- planning ------------------------------------------------------------
+
+    async def _handle_get_planning(self, request):
+        from aiohttp import web
+
+        err = self._check_auth(request)
+        if err is not None:
+            return err
+        return web.json_response(self.planning.get())
+
+    async def _handle_put_planning(self, request):
+        from aiohttp import web
+
+        err = self._check_auth(request)
+        if err is not None:
+            return err
+        try:
+            body = await request.json()
+        except Exception:
+            return web.json_response({"error": "invalid json"}, status=400)
+        try:
+            base = body.get("baseRevision", body.get("revision", 0))
+            payload = {
+                "events": body.get("events") or [],
+                "scheduleBlocks": body.get("scheduleBlocks") or [],
+                "tasks": body.get("tasks") or [],
+            }
+            saved = self.planning.replace(payload, int(base))
+        except (ValueError, TypeError) as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+        if saved is None:
+            return web.json_response(self.planning.get(), status=409)
+        return web.json_response(saved)
+
+    # -- vault (sync vers le vault local Hermes) -----------------------------
+
+    async def _handle_get_vault(self, request):
+        from aiohttp import web
+
+        err = self._check_auth(request)
+        if err is not None:
+            return err
+        try:
+            entries = vault_list_entries()
+        except RuntimeError as exc:
+            return web.json_response({"error": str(exc)}, status=503)
+        except Exception:
+            return web.json_response({"error": "vault indisponible"}, status=503)
+        return web.json_response({"entries": entries})
+
+    async def _handle_put_vault(self, request):
+        from aiohttp import web
+
+        err = self._check_auth(request)
+        if err is not None:
+            return err
+        try:
+            body = await request.json()
+        except Exception:
+            return web.json_response({"error": "invalid json"}, status=400)
+        entries = body.get("entries")
+        if not isinstance(entries, list):
+            return web.json_response({"error": "entries doit être une liste"}, status=400)
+        try:
+            result = vault_sync_entries(entries)
+        except ValueError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+        except RuntimeError as exc:
+            return web.json_response({"error": str(exc)}, status=503)
+        except Exception:
+            return web.json_response({"error": "synchronisation vault impossible"}, status=500)
+        return web.json_response(result)
 
 
 def register(ctx):

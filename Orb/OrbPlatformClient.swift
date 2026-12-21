@@ -8,6 +8,87 @@ struct MailboxMessage: Decodable, Identifiable, Sendable {
     var id: Int { seq }
 }
 
+struct PlanningSnapshot: Codable, Equatable {
+    var revision: Int
+    var events: [PlanEvent]
+    var scheduleBlocks: [ScheduleBlock]
+    var tasks: [HomeworkItem]
+
+    init(revision: Int = 0, events: [PlanEvent], scheduleBlocks: [ScheduleBlock], tasks: [HomeworkItem]) {
+        self.revision = revision
+        self.events = events
+        self.scheduleBlocks = scheduleBlocks
+        self.tasks = tasks
+    }
+}
+
+private struct VaultPayload: Codable {
+    let entries: [VaultEntry]
+}
+
+private struct PlanningPushBody: Codable {
+    let baseRevision: Int
+    let events: [PlanEvent]
+    let scheduleBlocks: [ScheduleBlock]
+    let tasks: [HomeworkItem]
+}
+
+extension OrbPlatformClient {
+    private func authorizedRequest(_ path: String, method: String = "GET") -> URLRequest {
+        var request = URLRequest(url: baseURL.appendingPathComponent(path))
+        request.httpMethod = method
+        request.timeoutInterval = 20
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        return request
+    }
+
+    func getPlanning() async throws -> PlanningSnapshot {
+        let request = authorizedRequest("orb/planning")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw HermesError.invalidBaseURL }
+        if http.statusCode == 401 || http.statusCode == 403 { throw HermesError.unauthorized }
+        guard http.statusCode == 200 else { throw HermesError.badStatus(http.statusCode) }
+        return try JSONDecoder().decode(PlanningSnapshot.self, from: data)
+    }
+
+    func putPlanning(_ snapshot: PlanningSnapshot) async throws -> PlanningSnapshot {
+        var request = authorizedRequest("orb/planning", method: "PUT")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let body = PlanningPushBody(
+            baseRevision: snapshot.revision,
+            events: snapshot.events,
+            scheduleBlocks: snapshot.scheduleBlocks,
+            tasks: snapshot.tasks
+        )
+        request.httpBody = try JSONEncoder().encode(body)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw HermesError.invalidBaseURL }
+        if http.statusCode == 401 || http.statusCode == 403 { throw HermesError.unauthorized }
+        guard http.statusCode == 200 else { throw HermesError.badStatus(http.statusCode) }
+        return try JSONDecoder().decode(PlanningSnapshot.self, from: data)
+    }
+
+    func getVault() async throws -> [VaultEntry] {
+        let request = authorizedRequest("orb/vault")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw HermesError.invalidBaseURL }
+        if http.statusCode == 401 || http.statusCode == 403 { throw HermesError.unauthorized }
+        guard http.statusCode == 200 else { throw HermesError.badStatus(http.statusCode) }
+        return try JSONDecoder().decode(VaultPayload.self, from: data).entries
+    }
+
+    func putVault(_ entries: [VaultEntry]) async throws {
+        var request = authorizedRequest("orb/vault", method: "PUT")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(VaultPayload(entries: entries))
+        let (data, response) = try await URLSession.shared.data(for: request)
+        _ = data
+        guard let http = response as? HTTPURLResponse else { throw HermesError.invalidBaseURL }
+        if http.statusCode == 401 || http.statusCode == 403 { throw HermesError.unauthorized }
+        guard http.statusCode == 200 else { throw HermesError.badStatus(http.statusCode) }
+    }
+}
+
 private struct PollResult: Decodable {
     let messages: [MailboxMessage]
     let cursor: Int

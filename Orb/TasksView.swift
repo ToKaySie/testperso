@@ -1,16 +1,24 @@
 import SwiftUI
 
 struct TasksView: View {
-    let events: [PlanEvent]
-    let scheduleBlocks: [ScheduleBlock]
+    @ObservedObject var store: OrbPlanningStore
 
     private var today: Int { OrbCalendar.todayIndex }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("À venir")
-                .font(.title3.bold())
-                .padding(.horizontal, 22)
+            HStack(spacing: 8) {
+                Text("À venir")
+                    .font(.title3.bold())
+                Spacer()
+                if let status = store.syncStatus {
+                    Text(status)
+                        .font(.caption2)
+                        .foregroundStyle(Color.orbSecondaryText)
+                        .lineLimit(1)
+                }
+            }
+            .padding(.horizontal, 22)
             taskCard
         }
         .padding(.top, 4)
@@ -71,7 +79,7 @@ struct TasksView: View {
     private var allTasks: [UnifiedTask] {
         var tasks: [UnifiedTask] = []
 
-        for event in events {
+        for event in store.events {
             let offset = event.repeatDaily ? 0 : (event.weekday - today + 7) % 7
             let dayLabel = event.repeatDaily ? "Aujourd'hui · tous les jours" : OrbCalendar.upcomingLabel(weekday: event.weekday)
             tasks.append(UnifiedTask(
@@ -84,7 +92,7 @@ struct TasksView: View {
             ))
         }
 
-        for block in scheduleBlocks {
+        for block in store.scheduleBlocks {
             let offset = (block.weekday - today + 7) % 7
             let minutes = block.startHour * 60 + block.startMinute
             tasks.append(UnifiedTask(
@@ -97,10 +105,10 @@ struct TasksView: View {
             ))
         }
 
-        for item in HomeworkItem.samples {
+        for item in store.tasks {
             let offset = (item.dueWeekday - today + 7) % 7
             tasks.append(UnifiedTask(
-                id: "homework-\(item.title)-\(item.dueWeekday)",
+                id: "homework-\(item.id.uuidString)",
                 title: item.title,
                 subtitle: item.subject,
                 timeLabel: item.dueLabel,

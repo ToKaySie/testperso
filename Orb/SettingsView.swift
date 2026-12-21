@@ -14,13 +14,12 @@ struct AgentSettingsView: View {
                         .font(.headline)
                         .foregroundStyle(Color.orbSecondaryText)
 
-                    HStack(spacing: 2) {
-                        themeButton(title: "Clair", symbol: "sun.max.fill", value: "clair")
-                        themeButton(title: "Sombre", symbol: "moon.fill", value: "sombre")
+                    Picker("Thème de l'application", selection: $orbTheme) {
+                        Label("Clair", systemImage: "sun.max.fill").tag("clair")
+                        Label("Sombre", systemImage: "moon.fill").tag("sombre")
                     }
-                    .padding(3)
-                    .background(Color.orbSurfaceElevated, in: Capsule())
-                    .overlay(Capsule().strokeBorder(Color.orbSeparator, lineWidth: 0.5))
+                    .pickerStyle(.segmented)
+                    .animation(.snappy(duration: 0.2), value: orbTheme)
 
                     Text("Choisis un thème clair ou sombre. Il s'applique immédiatement à toute l'application.")
                         .font(.footnote)
@@ -39,23 +38,5 @@ struct AgentSettingsView: View {
                 }
             }
         }
-    }
-
-    private func themeButton(title: String, symbol: String, value: String) -> some View {
-        let isSelected = orbTheme == value
-        return Button {
-            withAnimation(.snappy(duration: 0.18)) {
-                orbTheme = value
-            }
-        } label: {
-            Label(title, systemImage: symbol)
-                .font(.subheadline.weight(isSelected ? .semibold : .regular))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 9)
-                .foregroundStyle(isSelected ? Color.orbBubbleUserText : Color.orbText)
-                .background(isSelected ? Color.orbBubbleUser : Color.clear, in: Capsule())
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
     }
 }

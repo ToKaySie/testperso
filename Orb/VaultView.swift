@@ -2,11 +2,15 @@ import SwiftUI
 import UIKit
 
 struct VaultView: View {
-    @State private var entries: [VaultEntry] = VaultEntry.samples
+    @ObservedObject var store: OrbVaultStore
+
     @State private var query = ""
     @State private var revealed: Set<UUID> = []
     @State private var copiedID: UUID?
+    @State private var editingEntry: VaultEntry?
     @State private var showAddSheet = false
+
+    private var entries: [VaultEntry] { store.entries }
 
     private var filteredEntries: [VaultEntry] {
         let search = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -14,7 +18,8 @@ struct VaultView: View {
         return entries.filter {
             $0.service.lowercased().contains(search) ||
             $0.username.lowercased().contains(search) ||
-            $0.category.lowercased().contains(search)
+            $0.category.lowercased().contains(search) ||
+            $0.site.lowercased().contains(search)
         }
     }
 
@@ -44,8 +49,15 @@ struct VaultView: View {
         }
         .background(Color.orbBackground.ignoresSafeArea())
         .sheet(isPresented: $showAddSheet) {
-            AddVaultEntrySheet { entry in
-                entries.append(entry)
+            VaultEntryEditorSheet(entry: nil) { entry in
+                store.add(entry)
+            } onDelete: { }
+        }
+        .sheet(item: $editingEntry) { entry in
+            VaultEntryEditorSheet(entry: entry) { updated in
+                store.update(updated)
+            } onDelete: {
+                store.delete(entry)
             }
         }
     }
@@ -55,12 +67,13 @@ struct VaultView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Vault")
                     .font(.system(size: 34, weight: .bold))
-                Text("\(entries.count) accès · lisibles par Orb")
+                Text("\(entries.count) accès · synchronisés avec Hermes")
                     .font(.subheadline)
                     .foregroundStyle(Color.orbSecondaryText)
             }
             Spacer()
             OrbHeaderButton(systemName: "plus") { showAddSheet = true }
+                .accessibilityLabel("Ajouter un accès")
         }
         .padding(.horizontal, 20)
         .padding(.top, 10)
@@ -74,12 +87,18 @@ struct VaultView: View {
                 .frame(width: 34, height: 34)
                 .background(Color.orbSurfaceElevated, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
-                Text("Accès agent IA")
+                Text("Vault Hermes")
                     .font(.subheadline.weight(.semibold))
-                Text("Orb peut consulter et utiliser ces accès quand tu le lui demandes.")
+                Text("Tes accès sont chiffrés dans le vault local Hermes sur ton VPS et utilisables par l'agent. Ici tu les crées, modifies et supprimes.")
                     .font(.caption)
                     .foregroundStyle(Color.orbSecondaryText)
                     .fixedSize(horizontal: false, vertical: true)
+                if let status = store.syncStatus {
+                    Text(status)
+                        .font(.caption2)
+                        .foregroundStyle(Color.orbSecondaryText)
+                        .lineLimit(1)
+                }
             }
             Spacer(minLength: 0)
         }
@@ -122,8 +141,8 @@ struct VaultView: View {
                     .foregroundStyle(isRevealed ? Color.orbText : Color.orbSecondaryText)
                     .lineLimit(1)
             }
-            Spacer(minLength: 4)
-            HStack(spacing: 6) {
+            Spacer(minLength: 2)
+            HStack(spacing: 5) {
                 Button {
                     withAnimation(.snappy) {
                         if isRevealed {
@@ -134,12 +153,13 @@ struct VaultView: View {
                     }
                 } label: {
                     Image(systemName: isRevealed ? "eye.slash" : "eye")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(Color.orbText)
-                        .frame(width: 32, height: 32)
+                        .frame(width: 30, height: 30)
                         .glassEffect(.regular.interactive(), in: .circle)
                 }
                 .buttonStyle(.plain)
+                .contentShape(Circle())
                 .accessibilityLabel(isRevealed ? "Masquer" : "Afficher")
 
                 Button {
@@ -153,32 +173,75 @@ struct VaultView: View {
                     }
                 } label: {
                     Image(systemName: copiedID == entry.id ? "checkmark" : "doc.on.doc")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(Color.orbText)
-                        .frame(width: 32, height: 32)
+                        .frame(width: 30, height: 30)
                         .glassEffect(.regular.interactive(), in: .circle)
                 }
                 .buttonStyle(.plain)
+                .contentShape(Circle())
                 .accessibilityLabel("Copier")
+
+                Button {
+                    editingEntry = entry
+                } label: {
+                    Image(systemName: "pencil")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Color.orbText)
+                        .frame(width: 30, height: 30)
+                        .glassEffect(.regular.interactive(), in: .circle)
+                }
+                .buttonStyle(.plain)
+                .contentShape(Circle())
+                .accessibilityLabel("Modifier")
             }
         }
         .padding(14)
         .background(Color.orbSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.orbSeparator, lineWidth: 0.5))
+        .contextMenu {
+            Button {
+                editingEntry = entry
+            } label: {
+                Label("Modifier", systemImage: "pencil")
+            }
+            Button(role: .destructive) {
+                store.delete(entry)
+            } label: {
+                Label("Supprimer", systemImage: "trash")
+            }
+        }
     }
 }
 
-struct AddVaultEntrySheet: View {
+struct VaultEntryEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
-    let onSave: (VaultEntry) -> Void
 
-    @State private var service = ""
-    @State private var username = ""
-    @State private var password = ""
-    @State private var category = "Général"
-    @State private var symbol = "key.fill"
+    let existing: VaultEntry?
+    let onSave: (VaultEntry) -> Void
+    let onDelete: () -> Void
+
+    @State private var service: String
+    @State private var username: String
+    @State private var password: String
+    @State private var category: String
+    @State private var symbol: String
+    @State private var site: String
+    @State private var showDeleteConfirm = false
 
     private let symbols = ["key.fill", "wifi", "envelope.fill", "building.columns.fill", "play.rectangle.fill", "cart.fill"]
+
+    init(entry: VaultEntry?, onSave: @escaping (VaultEntry) -> Void, onDelete: @escaping () -> Void) {
+        self.existing = entry
+        self.onSave = onSave
+        self.onDelete = onDelete
+        _service = State(initialValue: entry?.service ?? "")
+        _username = State(initialValue: entry?.username ?? "")
+        _password = State(initialValue: entry?.password ?? "")
+        _category = State(initialValue: entry?.category ?? "Général")
+        _symbol = State(initialValue: entry?.symbol ?? "key.fill")
+        _site = State(initialValue: entry?.site ?? "")
+    }
 
     var body: some View {
         NavigationStack {
@@ -189,6 +252,10 @@ struct AddVaultEntrySheet: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                     SecureField("Mot de passe", text: $password)
+                    TextField("Site web (optionnel, pour Hermes)", text: $site)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
                     TextField("Catégorie", text: $category)
                     Picker("Icône", selection: $symbol) {
                         ForEach(symbols, id: \.self) { name in
@@ -196,27 +263,45 @@ struct AddVaultEntrySheet: View {
                         }
                     }
                 }
+                if existing != nil {
+                    Section {
+                        Button("Supprimer cet accès", role: .destructive) {
+                            showDeleteConfirm = true
+                        }
+                    }
+                }
             }
-            .navigationTitle("Nouvel accès")
+            .navigationTitle(existing == nil ? "Nouvel accès" : "Modifier l'accès")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Annuler") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Ajouter") {
+                    Button(existing == nil ? "Ajouter" : "Enregistrer") {
                         let trimmed = service.trimmingCharacters(in: .whitespacesAndNewlines)
                         let entry = VaultEntry(
+                            id: existing?.id ?? UUID(),
                             service: trimmed.isEmpty ? "Nouvel accès" : trimmed,
-                            username: username,
+                            username: username.isEmpty ? "utilisateur" : username,
                             password: password.isEmpty ? "motdepasse" : password,
                             symbol: symbol,
-                            category: category
+                            category: category,
+                            site: site.trimmingCharacters(in: .whitespacesAndNewlines)
                         )
                         onSave(entry)
                         dismiss()
                     }
                 }
+            }
+            .confirmationDialog("Supprimer cet accès ?", isPresented: $showDeleteConfirm, titleVisibility: .visible) {
+                Button("Supprimer", role: .destructive) {
+                    onDelete()
+                    dismiss()
+                }
+                Button("Annuler", role: .cancel) {}
+            } message: {
+                Text("L'accès sera aussi retiré du vault Hermes sur ton VPS.")
             }
         }
     }

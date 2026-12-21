@@ -76,20 +76,18 @@ struct OrbAvatar: View {
 
 struct OrbHeaderButton: View {
     let systemName: String
+    var size: CGFloat = 36
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(size: size * 0.42, weight: .semibold))
                 .foregroundStyle(Color.orbText)
-                .frame(width: 36, height: 36)
-                .background {
-                    Circle()
-                        .glassEffect(.regular, in: .circle)
-                        .allowsHitTesting(false)
-                }
+                .frame(width: size, height: size)
+                .glassEffect(.regular.interactive(), in: .circle)
         }
         .buttonStyle(.plain)
+        .contentShape(Circle())
     }
 }

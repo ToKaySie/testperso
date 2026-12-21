@@ -56,12 +56,9 @@ struct AgentProfileView: View {
             OrbAvatar(symbol: agentSymbol, size: 84)
             Text(agentName.isEmpty ? "Orb" : agentName)
                 .font(.title3.weight(.bold))
-            HStack(spacing: 5) {
-                Circle().fill(Color.green).frame(width: 6, height: 6)
-                Text("en ligne")
-                    .font(.subheadline)
-                    .foregroundStyle(Color.orbSecondaryText)
-            }
+            Text("en ligne")
+                .font(.subheadline)
+                .foregroundStyle(Color.orbSecondaryText)
             if !agentDescription.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Text(agentDescription)
                     .font(.footnote)

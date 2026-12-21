@@ -1,13 +1,15 @@
 import SwiftUI
+import Combine
 
 struct ChatView: View {
     @AppStorage("agentName") private var agentName = "Orb"
     @AppStorage("agentSymbol") private var agentSymbol = "sparkles"
 
-    @State private var messages: [ChatMessage] = UserDefaults.standard.bool(forKey: "orbChatCleared") ? [] : ChatMessage.samples
+    @State private var messages: [ChatMessage] = ChatStore.load()
     @State private var draft = ""
     @State private var showProfile = LaunchOptions.showProfileInitial
     @State private var showSettings = false
+    @State private var showClearConfirm = false
     @State private var isAgentTyping: Bool = LaunchOptions.typingInitial
     @State private var mailboxCursor: Int = UserDefaults.standard.integer(forKey: "orbMailboxCursor")
     @FocusState private var inputFocused: Bool
@@ -17,6 +19,12 @@ struct ChatView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 10) {
+                        if messages.isEmpty && !isAgentTyping {
+                            Text("Écris ton premier message à \(agentName.isEmpty ? "Orb" : agentName).")
+                                .font(.footnote)
+                                .foregroundStyle(Color.orbSecondaryText)
+                                .padding(.top, 140)
+                        }
                         ForEach(messages) { message in
                             messageRow(message).id(message.id)
                         }
@@ -27,7 +35,7 @@ struct ChatView: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 112)
-                    .padding(.bottom, 92)
+                    .padding(.bottom, 96)
                 }
                 .scrollDismissesKeyboard(.interactively)
                 .onAppear {
@@ -53,7 +61,7 @@ struct ChatView: View {
 
             Menu {
                 Button(role: .destructive) {
-                    clearChat()
+                    showClearConfirm = true
                 } label: {
                     Label("Vider la conversation", systemImage: "trash")
                 }
@@ -67,11 +75,7 @@ struct ChatView: View {
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(Color.orbText)
                     .frame(width: 36, height: 36)
-                    .background {
-                        Circle()
-                            .glassEffect(.regular.tint(Color.orbSurface), in: .circle)
-                            .allowsHitTesting(false)
-                    }
+                    .glassEffect(.regular.interactive(), in: .circle)
             }
             .accessibilityLabel("Options de la conversation")
             .padding(.top, 14)
@@ -81,6 +85,9 @@ struct ChatView: View {
             inputBar
         }
         .background(Color.orbBackground.ignoresSafeArea())
+        .onChange(of: messages) { _, newValue in
+            ChatStore.save(newValue)
+        }
         .task { await mailboxPollingLoop() }
         .sheet(isPresented: $showProfile) {
             AgentProfileView()
@@ -88,11 +95,16 @@ struct ChatView: View {
         .sheet(isPresented: $showSettings) {
             AgentSettingsView()
         }
+        .confirmationDialog("Vider la conversation ?", isPresented: $showClearConfirm, titleVisibility: .visible) {
+            Button("Tout effacer", role: .destructive) { clearChat() }
+            Button("Annuler", role: .cancel) {}
+        } message: {
+            Text("Les messages de cette conversation seront effacés sur cet iPhone.")
+        }
     }
 
-    /// Profil flottant au-dessus de la conversation : aucun fond de barre,
-    /// seuls l'icône (rond Liquid Glass) et l'étiquette nom/statut
-    /// (capsule Liquid Glass) existent. Les messages défilent dessous.
+    /// Profil flottant en overlay Liquid Glass : rond pour l'icône + capsule pour
+    /// le nom et le statut. Aucun fond rectangulaire, la conversation reste visible.
     private var headerOverlay: some View {
         VStack(spacing: 6) {
             Button {
@@ -102,13 +114,10 @@ struct ChatView: View {
                     .font(.system(size: 24, weight: .semibold))
                     .foregroundStyle(Color.orbText)
                     .frame(width: 46, height: 46)
-                    .background {
-                        Circle()
-                            .glassEffect(.regular, in: .circle)
-                            .allowsHitTesting(false)
-                    }
+                    .glassEffect(.regular.interactive(), in: .circle)
             }
             .buttonStyle(.plain)
+            .contentShape(Circle())
             .accessibilityLabel("Profil de \(agentName.isEmpty ? "Orb" : agentName)")
 
             Button {
@@ -118,22 +127,17 @@ struct ChatView: View {
                     Text(agentName.isEmpty ? "Orb" : agentName)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Color.orbText)
-                    HStack(spacing: 4) {
-                        Circle().fill(Color.green).frame(width: 5, height: 5)
-                        Text("en ligne")
-                            .font(.caption2)
-                            .foregroundStyle(Color.orbSecondaryText)
-                    }
+                    Text(isAgentTyping ? "écrit…" : "en ligne")
+                        .font(.caption2)
+                        .foregroundStyle(Color.orbSecondaryText)
+                        .contentTransition(.opacity)
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 7)
-                .background {
-                    Capsule()
-                        .glassEffect(.regular, in: .capsule)
-                        .allowsHitTesting(false)
-                }
+                .glassEffect(.regular.interactive(), in: .capsule)
             }
             .buttonStyle(.plain)
+            .contentShape(Capsule())
             .accessibilityLabel("Profil de \(agentName.isEmpty ? "Orb" : agentName)")
         }
         .frame(maxWidth: .infinity)
@@ -166,31 +170,31 @@ struct ChatView: View {
         .frame(maxWidth: .infinity)
     }
 
-    /// Barre d'envoi flottante : champ et bouton en Liquid Glass,
-    /// aucun fond de bandeau derrière — la conversation défile dessous.
+    /// Barre d'envoi flottante : champ en matériau dépoli et bouton rond en verre
+    /// interactif. Aucun bandeau opaque derrière — la conversation défile dessous.
     private var inputBar: some View {
         HStack(alignment: .bottom, spacing: 10) {
             TextField("Message à Orb…", text: $draft, axis: .vertical)
                 .lineLimit(1...4)
                 .focused($inputFocused)
+                .submitLabel(.send)
+                .onSubmit { send() }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 11)
                 .background {
                     Capsule()
                         .fill(.ultraThinMaterial)
+                        .overlay(Capsule().strokeBorder(Color.orbSeparator.opacity(0.7), lineWidth: 0.5))
                 }
             Button(action: send) {
                 Image(systemName: "arrow.up")
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(Color.orbText)
                     .frame(width: 40, height: 40)
-                    .background {
-                        Circle()
-                            .glassEffect(.regular, in: .circle)
-                            .allowsHitTesting(false)
-                    }
+                    .glassEffect(.regular.interactive(), in: .circle)
             }
             .buttonStyle(.plain)
+            .contentShape(Circle())
             .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             .opacity(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.45 : 1)
             .accessibilityLabel("Envoyer")
@@ -203,9 +207,7 @@ struct ChatView: View {
         messages.removeAll()
         draft = ""
         isAgentTyping = false
-        UserDefaults.standard.set(true, forKey: "orbChatCleared")
-        // Purge aussi la mailbox distante déjà lue, pour qu'aucun vieux
-        // message ne réapparaisse au prochain passage du polling.
+        ChatStore.clear()
         if let client = OrbPlatformClient.configured() {
             let cursor = mailboxCursor
             Task { await client.ack(after: cursor) }
@@ -246,8 +248,6 @@ struct ChatView: View {
             ))
             return
         }
-        // La réponse arrive via la mailbox (polling). Filet de sécurité : on
-        // coupe la bulle de frappe après 3 minutes sans réponse.
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 180_000_000_000)
             if isAgentTyping && messages.count == sentCount {
@@ -331,30 +331,34 @@ struct ChatView: View {
     }
 }
 
+/// Bulle de frappe style Apple : les 3 points rebondissent l'un après l'autre,
+/// seul le point actif change d'opacité/teinte, ombre plus marquée que les messages.
 struct TypingBubble: View {
-    @State private var bobbing = false
-
     var body: some View {
-        HStack(spacing: 5) {
-            ForEach(0..<3, id: \.self) { index in
-                Circle()
-                    .fill(Color.orbSecondaryText)
-                    .frame(width: 7, height: 7)
-                    .offset(y: bobbing ? -3 : 0)
-                    .opacity(bobbing ? 1 : 0.4)
-                    .animation(
-                        .easeInOut(duration: 0.45)
-                            .repeatForever(autoreverses: true)
-                            .delay(Double(index) * 0.15),
-                        value: bobbing
-                    )
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { context in
+            let cycle = 0.90
+            let step = cycle / 3.0
+            let t = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: cycle)
+            let active = min(2, Int(t / step))
+            let progress = (t - Double(active) * step) / step
+            let lift = sin(progress * .pi)
+
+            HStack(spacing: 6) {
+                ForEach(0..<3, id: \.self) { index in
+                    let isActive = index == active
+                    Circle()
+                        .fill(isActive ? Color.orbText : Color.orbSecondaryText)
+                        .frame(width: 8, height: 8)
+                        .opacity(isActive ? 0.35 + 0.65 * lift : 0.32)
+                        .offset(y: isActive ? -4.5 * lift : 0)
+                        .scaleEffect(isActive ? 1.0 + 0.18 * lift : 1.0)
+                }
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 13)
+            .background(Color.orbBubbleAgent, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .shadow(color: Color.orbText.opacity(0.30), radius: 9, x: 0, y: 5)
         }
-        .padding(.horizontal, 15)
-        .padding(.vertical, 13)
-        .background(Color.orbBubbleAgent, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .shadow(color: Color.orbText.opacity(0.28), radius: 8, x: 0, y: 4)
-        .onAppear { bobbing = true }
         .accessibilityLabel("Orb est en train d'écrire")
     }
 }

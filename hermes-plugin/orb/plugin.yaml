@@ -4,6 +4,18 @@ kind: platform
 version: 1.0.0
 description: Adaptateur de plateforme Hermes pour l'application iPhone Orb (messagerie directe + livraison des cron jobs).
 author: ToKaySie
+provides_tools:
+  - orb_planning_get
+  - orb_planning_add_event
+  - orb_planning_update_event
+  - orb_planning_delete_event
+  - orb_planning_add_schedule_block
+  - orb_planning_update_schedule_block
+  - orb_planning_delete_schedule_block
+  - orb_planning_set_week_schedule
+  - orb_planning_add_task
+  - orb_planning_update_task
+  - orb_planning_delete_task
 requires_env:
   - name: ORB_TOKEN
     description: "Jeton Bearer que l'app Orb présentera (distinct de API_SERVER_KEY)"
