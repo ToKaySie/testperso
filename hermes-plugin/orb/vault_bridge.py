@@ -6,6 +6,15 @@ PUT /orb/vault. Ce module réconcilie uniquement les entrées créées par Orb
 vault officiel Hermes (agent/vault_store.py, chiffré au repos). Les autres
 entrées du vault Hermes ne sont jamais touchées.
 
+Adoption sans doublon (v1.2.0) : quand une entrée poussée par Orb n'a pas
+encore d'orbId dans le mapping, le pont cherche une entrée login Hermes
+existante et non mappée correspondant (label ≈ service, identifiant, et
+origin si un site est fourni). Si une seule candidate existe, son handle est
+adopté (mapping créé, entrée mise à jour) au lieu de créer un doublon ; en
+cas d'ambiguïté, la synchronisation est refusée. `adopt_existing()` permet
+aussi à l'opérateur du VPS d'adopter explicitement un handle existant pour
+qu'il apparaisse dans Orb via GET /orb/vault.
+
 Aucun secret n'est écrit dans le mapping ni journalisé.
 """
 
@@ -119,6 +128,56 @@ def _identifier_type(username: str) -> str:
     return "username"
 
 
+def _norm_text(value: Any) -> str:
+    return " ".join(str(value or "").strip().lower().split())
+
+
+def _origin_norm(value: Any) -> str:
+    raw = str(value or "").strip()
+    if not raw:
+        return ""
+    if "://" not in raw:
+        raw = "https://" + raw
+    try:
+        from agent.vault_store import normalize_origin  # type: ignore
+
+        return normalize_origin(raw)
+    except Exception:
+        return raw.lower().rstrip("/")
+
+
+def _find_adoption_candidate(snapshot, mapping, used_handles, entry):
+    """Cherche une entrée login Hermes non mappée correspondant à `entry`.
+
+    Retourne (handle, meta) si une seule candidate correspond, None sinon.
+    Lève ValueError en cas d'ambiguïté (plusieurs candidates) pour refuser
+    toute adoption hasardeuse.
+    """
+    mapped_handles = {
+        info.get("handle") for info in mapping.values() if isinstance(info, dict) and info.get("handle")
+    }
+    site_norm = _origin_norm(entry.get("site")) if str(entry.get("site") or "").strip() else ""
+    candidates = []
+    for handle, (meta, _secret) in snapshot.items():
+        if handle in mapped_handles or handle in used_handles:
+            continue
+        if getattr(meta, "kind", "") != "login":
+            continue
+        if _norm_text(meta.label) != _norm_text(entry.get("service")):
+            continue
+        if _norm_text(meta.identifier) != _norm_text(entry.get("username")):
+            continue
+        if site_norm and _origin_norm(meta.origin) != site_norm:
+            continue
+        candidates.append((handle, meta))
+    if len(candidates) > 1:
+        raise ValueError(
+            f"adoption ambiguë pour {entry.get('service')}: "
+            f"{len(candidates)} entrées Hermes correspondent, aucune adoption automatique"
+        )
+    return candidates[0] if candidates else None
+
+
 def _clean_entry(raw: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(raw, dict):
         raise ValueError("entrée invalide")
@@ -154,6 +213,7 @@ def sync_entries(entries: list[dict[str, Any]]) -> dict[str, Any]:
         mapping = _load_map()
         snapshot = store.snapshot()
         kept_ids: set[str] = set()
+        used_handles: set[str] = set()
 
         for entry in cleaned:
             orb_id = entry["id"]
@@ -164,9 +224,11 @@ def sync_entries(entries: list[dict[str, Any]]) -> dict[str, Any]:
                 "password": entry["password"],
             }
             origin = _origin_for(entry)
+            entry_site = entry["site"]
             current = mapping.get(orb_id)
             handle = current.get("handle") if isinstance(current, dict) else None
             if handle and handle in snapshot:
+                used_handles.add(handle)
                 try:
                     meta = store.update_item(
                         handle,
@@ -177,20 +239,41 @@ def sync_entries(entries: list[dict[str, Any]]) -> dict[str, Any]:
                 except VaultError as exc:
                     raise ValueError(f"vault Hermes a refusé {entry['service']}: {exc}") from exc
             else:
-                try:
-                    meta = store.add_item(
-                        kind="login",
-                        label=entry["service"],
-                        secret=secret,
-                        origin=origin,
-                    )
-                except VaultError as exc:
-                    raise ValueError(f"vault Hermes a refusé {entry['service']}: {exc}") from exc
+                candidate = _find_adoption_candidate(snapshot, mapping, used_handles, entry)
+                if candidate is not None:
+                    # Adoption sans doublon : on réutilise le handle Hermes existant.
+                    # Sans site fourni par Orb, l'origin réel de l'entrée existante
+                    # est conservé (pas d'origin *.orb.local inventé).
+                    adopted_handle, adopted_meta = candidate
+                    used_handles.add(adopted_handle)
+                    if not entry_site:
+                        origin = adopted_meta.origin or origin
+                        entry_site = adopted_meta.origin or ""
+                    try:
+                        meta = store.update_item(
+                            adopted_handle,
+                            label=entry["service"],
+                            origin=origin,
+                            secret=secret,
+                        )
+                    except VaultError as exc:
+                        raise ValueError(f"vault Hermes a refusé {entry['service']}: {exc}") from exc
+                else:
+                    try:
+                        meta = store.add_item(
+                            kind="login",
+                            label=entry["service"],
+                            secret=secret,
+                            origin=origin,
+                        )
+                    except VaultError as exc:
+                        raise ValueError(f"vault Hermes a refusé {entry['service']}: {exc}") from exc
+            used_handles.add(meta.id)
             mapping[orb_id] = {
                 "handle": meta.id,
                 "symbol": entry["symbol"],
                 "category": entry["category"],
-                "site": entry["site"],
+                "site": entry_site,
             }
 
         # Supprime côté Hermes les entrées qui étaient gérées par Orb et ne le sont plus.
@@ -228,6 +311,54 @@ def list_entries() -> list[dict[str, Any]]:
             "password": str(secret.get("password") or ""),
             "symbol": info.get("symbol") or "key.fill",
             "category": info.get("category") or "Général",
-            "site": info.get("site") or "",
+            "site": info.get("site") or meta.origin or "",
         })
     return entries
+
+
+def adopt_existing(
+    handle: str,
+    orb_id: str | None = None,
+    symbol: str = "key.fill",
+    category: str = "Général",
+    site: str | None = None,
+) -> dict[str, Any]:
+    """Adopte explicitement une entrée login Hermes existante dans Orb.
+
+    À utiliser par l'opérateur du VPS (jamais exposé en HTTP) : crée le
+    mapping orbId -> handle sans créer de doublon ni modifier l'entrée.
+    L'entrée devient alors visible dans Orb via GET /orb/vault et reste
+    éditable comme toute entrée Orb.
+    """
+    store = _get_vault()
+    snapshot = store.snapshot()
+    if handle not in snapshot:
+        raise ValueError(f"handle Hermes introuvable: {handle}")
+    meta, _secret = snapshot[handle]
+    if getattr(meta, "kind", "") != "login":
+        raise ValueError(f"seules les entrées login peuvent être adoptées: {handle}")
+
+    adopted_id = (orb_id or "").strip() or str(
+        uuid.uuid5(uuid.NAMESPACE_URL, f"orb-adopt:{handle}")
+    )
+    with _FileLock(_default_map_path()):
+        mapping = _load_map()
+        if adopted_id in mapping:
+            raise ValueError(f"orbId déjà mappé: {adopted_id}")
+        mapped_handles = {
+            info.get("handle") for info in mapping.values() if isinstance(info, dict) and info.get("handle")
+        }
+        if handle in mapped_handles:
+            raise ValueError(f"handle déjà adopté par Orb: {handle}")
+        mapping[adopted_id] = {
+            "handle": handle,
+            "symbol": symbol or "key.fill",
+            "category": category or "Général",
+            "site": site if site is not None else (meta.origin or ""),
+        }
+        _save_map(mapping)
+
+    for entry in list_entries():
+        if entry["id"] == adopted_id:
+            return entry
+    raise RuntimeError("adoption enregistrée mais entrée illisible")  # pragma: no cover

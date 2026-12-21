@@ -107,6 +107,13 @@ Un champ « site web » optionnel dans Orb permet à Hermes de remplir le login 
 (sans site, un origin `https://<service>.orb.local` est généré). Mapping surchargeable via
 `ORB_VAULT_MAP_PATH`. Aucun secret n'est écrit dans le mapping ni journalisé.
 
+**Adoption sans doublon (v1.2.0)** : si une entrée poussée par Orb correspond à une
+entrée login Hermes existante non mappée (label ≈ service, identifiant identique, et
+origin si un site est fourni), le pont adopte son handle existant au lieu de créer un
+doublon ; en cas d'ambiguïté, la sync est refusée. L'opérateur du VPS peut aussi adopter
+explicitement un handle via `vault_bridge.adopt_existing(handle)` (hors HTTP) : l'entrée
+apparaît alors dans Orb via `GET /orb/vault`, sans aucun doublon dans le vault Hermes.
+
 ## Notes
 
 - L'app iOS ne reçoit les cron results que lorsqu'elle est ouverte/en polling

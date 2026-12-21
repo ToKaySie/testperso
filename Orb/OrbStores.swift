@@ -314,19 +314,24 @@ final class OrbVaultStore: ObservableObject {
 
     func syncNow() async {
         guard let client = OrbPlatformClient.configured() else { return }
-        if !hasLocalCache {
-            do {
-                let remote = try await client.getVault()
-                entries = remote
-                saveLocal()
-                syncStatus = remote.isEmpty ? nil : "Vault synchronisé avec Hermes"
-            } catch {
-                syncStatus = "Vault non synchronisé : \(error.localizedDescription)"
-                return
-            }
-        }
         if needsPush {
             await push()
+            return
+        }
+        // Aucun push local en attente : le serveur fait foi. Cela récupère
+        // aussi les entrées Hermes adoptées côté VPS (mapping créé sur le
+        // serveur), qui apparaissent alors dans l'app sans rien saisir.
+        do {
+            let remote = try await client.getVault()
+            if remote != entries {
+                entries = remote
+                saveLocal()
+            }
+            if !remote.isEmpty {
+                syncStatus = "Vault synchronisé avec Hermes"
+            }
+        } catch {
+            syncStatus = "Vault non synchronisé : \(error.localizedDescription)"
         }
     }
 
