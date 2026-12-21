@@ -163,7 +163,7 @@ struct ChatView: View {
                     menu: optionsMenu,
                     accessibilityTitle: "Options de la conversation"
                 )
-                .frame(width: 36, height: 36)
+                .frame(width: 44, height: 44)
                 Spacer(minLength: 0)
             }
         }

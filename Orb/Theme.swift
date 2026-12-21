@@ -96,14 +96,26 @@ struct OrbHeaderButton: View {
 /// Bouton rond en verre liquide natif UIKit avec menu contextuel natif (UIMenu).
 /// Utilisé pour le bouton « … » de la conversation : hit-testing UIKit fiable
 /// et vrai menu natif iOS 26 (Vider la conversation / Réglages).
+/// Bouton dont la zone tactile dépasse le visuel de `hitInset` points sur chaque
+/// bord : sur l'en-tête flottant au-dessus du ScrollView, une cible de 36 pt ne
+/// captait qu'environ un tap sur trois (le ScrollView ou le bord du glass
+/// gagnait le geste quand le doigt tombait un peu à côté du centre).
+final class OrbHitTargetButton: UIButton {
+    var hitInset: CGFloat = 12
+
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        bounds.insetBy(dx: -hitInset, dy: -hitInset).contains(point)
+    }
+}
+
 struct OrbMenuButton: UIViewRepresentable {
     let systemName: String
     let menu: UIMenu
     var accessibilityTitle: String = "Options"
-    var size: CGFloat = 36
+    var size: CGFloat = 44
 
     func makeUIView(context: Context) -> UIButton {
-        let button = UIButton(type: .system)
+        let button = OrbHitTargetButton(type: .system)
         var config = UIButton.Configuration.glass()
         let symbol = UIImage.SymbolConfiguration(pointSize: size * 0.42, weight: .semibold)
         config.image = UIImage(systemName: systemName, withConfiguration: symbol)
@@ -113,7 +125,8 @@ struct OrbMenuButton: UIViewRepresentable {
             }
             return UIColor(red: 0.16, green: 0.16, blue: 0.18, alpha: 1)
         }
-        config.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6)
+        config.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 10, bottom: 10, trailing: 10)
+        config.cornerStyle = .capsule
         button.configuration = config
         button.showsMenuAsPrimaryAction = true
         button.menu = menu
