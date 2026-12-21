@@ -59,6 +59,35 @@ Les résultats livrés hors ligne sont persistés dans la mailbox du plugin
 (`orb/mailbox.json`) et apparaissent dans Orb à la prochaine ouverture/polling —
 aucun résultat perdu. En v1, pas de push APNs quand l'app est fermée.
 
+## Planning + Vault synchronisés (plugin `orb`)
+
+Le plugin `orb` fournit aussi :
+
+- **Planning** : `~/.hermes/orb/planning.json`, routes `GET/PUT /orb/planning`
+  (révision + conflits), outils agent `orb_planning_*` (créer/modifier/supprimer
+  événements, séances d'emploi du temps, tâches ; import d'emploi du temps hebdo).
+  Orb récupère le planning au lancement + polling 15 s et pousse ses modifications.
+- **Vault** : routes `GET/PUT /orb/vault` ; les accès créés/édités dans Orb sont
+  réconciliés dans le vault local officiel Hermes (`~/.hermes/vault`, chiffré au
+  repos) via `agent/vault_store.py` ; mapping `~/.hermes/orb/vault_map.json` pour
+  ne jamais toucher aux autres entrées Hermes.
+
+Après mise à jour du plugin dans `~/.hermes/plugins/orb` : redémarrer le gateway,
+puis vérifier `hermes tools list` (activer `orb_planning` si nécessaire) et tester
+`/orb/planning` + `/orb/vault` avec le jeton.
+
+Fichiers du plugin v1.1.0 :
+- `adapter.py` : ajout des routes `GET/PUT /orb/planning` et `GET/PUT /orb/vault` ;
+- `planning_store.py` : stockage JSON atomique + verrou + validation + révision ;
+- `vault_bridge.py` : réconciliation Orb → `agent/vault_store.py` (`VaultStore`),
+  mapping `orbId → handle` dans `~/.hermes/orb/vault_map.json` ;
+- `tools.py` : 11 outils `orb_planning_*` (toolset `orb_planning`) ;
+- `__init__.py` : `register(ctx)` enregistre la plateforme **et** les outils ;
+- `plugin.yaml` : `provides_tools` + version 1.1.0.
+
+Variables optionnelles : `ORB_PLANNING_PATH` (défaut `~/.hermes/orb/planning.json`),
+`ORB_VAULT_MAP_PATH` (défaut `~/.hermes/orb/vault_map.json`).
+
 ## 1. Activer l'API server Hermes (sur le VPS, en SSH) — transport de secours uniquement
 
 Dans `~/.hermes/.env` (ou `config.yaml` → `gateway.api_server`) :
@@ -133,14 +162,20 @@ Sans URL/clé configurées, Orb reste en **mode démo** (réponses simulées loc
   un mot de passe maître. Clé longue aléatoire, jamais commitée, jamais envoyée dans un chat.
 - Toujours **HTTPS** sur Internet, jamais de `http://IP:8642` public.
 - Révoque/regenère la clé (`API_SERVER_KEY`) si elle a fuité.
-- Le Vault d'Orb reste **local** : aucun mot de passe n'est envoyé à Hermes sauf demande
-  explicite dans la conversation.
+- Le Vault d'Orb est stocké dans le **trousseau iOS** et synchronisé vers le **vault
+  local chiffré Hermes** du VPS (`~/.hermes/vault`, protégé par `ORB_TOKEN` en HTTPS,
+  chiffré au repos). L'agent Hermes ne voit que les métadonnées (service, identifiant,
+  origin) ; les mots de passe ne sont jamais renvoyés dans les réponses de l'API
+  (`GET /orb/vault` n'est utilisé que par l'app Orb, authentifiée par `ORB_TOKEN`).
+  Les autres entrées du vault Hermes ne sont jamais modifiées (mapping séparé
+  `~/.hermes/orb/vault_map.json`).
 
 ## 5. Et ensuite
 
-- **Synchronisation Tâches/Planification** : pousser les tâches et l'emploi du temps
-  vers un stockage côté VPS pour que Hermes les connaisse aussi via Telegram.
-- **Vault à la demande** : l'app ne transmet un secret que si tu le demandes
-  explicitement, avec confirmation.
+- **Synchronisation Tâches/Planification** : faite (v1.1.0 du plugin `orb`) —
+  stockage `~/.hermes/orb/planning.json`, routes `GET/PUT /orb/planning`, outils
+  `orb_planning_*` ; l'app Orb est mise à jour automatiquement.
+- **Vault synchronisé** : fait — Orb pousse ses accès dans le vault Hermes local
+  chiffré (`PUT /orb/vault`) et relit `GET /orb/vault` à l'installation.
 - **Notifications** : réponses longues en arrière-plan via le Runs API d'Hermes
   (`POST /v1/runs` + polling/SSE) si le streaming socket se coupe.
