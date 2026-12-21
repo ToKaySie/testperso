@@ -63,6 +63,34 @@ hermes cron create "0 8 * * *" "Brief du matin : météo, emploi du temps du jou
 - Le `standalone_sender_fn` couvre les jobs exécutés hors du processus gateway
   (`hermes cron run`) : le message est écrit directement dans la mailbox.
 
+## Planification synchronisée (planning local + outils agent)
+
+Le plugin expose maintenant un planning local sur le VPS et des outils Hermes :
+
+- Stockage : `~/.hermes/orb/planning.json` (révision, événements, emploi du temps, tâches).
+- Routes (Bearer `ORB_TOKEN`) :
+  - `GET /orb/planning` → planning complet + `revision` ;
+  - `PUT /orb/planning` (body `{baseRevision, events, scheduleBlocks, tasks}`) → incrémente la révision, `409` + état serveur en cas de conflit.
+- Outils agent (toolset `orb_planning`, à activer si besoin avec `hermes tools enable orb_planning`) :
+  `orb_planning_get`, `orb_planning_add_event`, `orb_planning_update_event`,
+  `orb_planning_delete_event`, `orb_planning_add_schedule_block`,
+  `orb_planning_update_schedule_block`, `orb_planning_delete_schedule_block`,
+  `orb_planning_set_week_schedule`, `orb_planning_add_task`,
+  `orb_planning_update_task`, `orb_planning_delete_task`.
+- Orb récupère le planning au lancement et toutes les 15 s, et pousse ses suppressions/modifications.
+
+## Vault synchronisé avec le vault Hermes local
+
+Orb est l'éditeur du Vault ; le plugin pousse les accès (login/mot de passe) dans le vault local
+chiffré de Hermes (`~/.hermes/vault`, `agent/vault_store.py`) via :
+
+- `PUT /orb/vault` (body `{entries:[{id,service,username,password,symbol,category,site}]}`) :
+  réconcilie uniquement les entrées créées par Orb (mapping `~/.hermes/orb/vault_map.json`),
+  sans jamais toucher aux autres entrées du vault Hermes ;
+- `GET /orb/vault` : relit les entrées gérées par Orb depuis le vault Hermes.
+
+Un champ « site web » optionnel dans Orb permet à Hermes de remplir le login sur le bon site.
+
 ## Notes
 
 - L'app iOS ne reçoit les cron results que lorsqu'elle est ouverte/en polling
