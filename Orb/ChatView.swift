@@ -4,7 +4,7 @@ struct ChatView: View {
     @AppStorage("agentName") private var agentName = "Orb"
     @AppStorage("agentSymbol") private var agentSymbol = "sparkles"
 
-    @State private var messages: [ChatMessage] = ChatMessage.samples
+    @State private var messages: [ChatMessage] = UserDefaults.standard.bool(forKey: "orbChatCleared") ? [] : ChatMessage.samples
     @State private var draft = ""
     @State private var showProfile = LaunchOptions.showProfileInitial
     @State private var showSettings = false
@@ -51,10 +51,25 @@ struct ChatView: View {
 
             headerOverlay
 
-            OrbHeaderButton(systemName: "ellipsis") {
-                showSettings = true
+            Menu {
+                Button(role: .destructive) {
+                    clearChat()
+                } label: {
+                    Label("Vider la conversation", systemImage: "trash")
+                }
+                Button {
+                    showSettings = true
+                } label: {
+                    Label("Réglages", systemImage: "gearshape")
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Color.orbText)
+                    .frame(width: 36, height: 36)
+                    .glassEffect(.regular.interactive(), in: .circle)
             }
-            .accessibilityLabel("Réglages")
+            .accessibilityLabel("Options de la conversation")
             .padding(.top, 14)
             .padding(.trailing, 18)
 
@@ -148,7 +163,7 @@ struct ChatView: View {
                 .focused($inputFocused)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 11)
-                .glassEffect(.regular.interactive(), in: .capsule)
+                .glassEffect(.regular, in: .capsule)
             Button(action: send) {
                 Image(systemName: "arrow.up")
                     .font(.system(size: 15, weight: .bold))
@@ -163,6 +178,19 @@ struct ChatView: View {
         }
         .padding(.horizontal, 14)
         .padding(.bottom, 8)
+    }
+
+    private func clearChat() {
+        messages.removeAll()
+        draft = ""
+        isAgentTyping = false
+        UserDefaults.standard.set(true, forKey: "orbChatCleared")
+        // Purge aussi la mailbox distante déjà lue, pour qu'aucun vieux
+        // message ne réapparaisse au prochain passage du polling.
+        if let client = OrbPlatformClient.configured() {
+            let cursor = mailboxCursor
+            Task { await client.ack(after: cursor) }
+        }
     }
 
     private func send() {
