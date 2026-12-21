@@ -175,6 +175,15 @@ struct ChatView: View {
     private var optionsMenu: UIMenu {
         UIMenu(children: [
             UIAction(
+                title: "Rafraîchir les apps",
+                image: UIImage(systemName: "arrow.clockwise")
+            ) { _ in
+                // Lance le raccourci « Refresh PersoStore » (VPN → refresh → VPN off)
+                // sans avoir à ouvrir PersoStore soi-même.
+                guard let url = URL(string: "shortcuts://run-shortcut?name=Refresh%20PersoStore") else { return }
+                UIApplication.shared.open(url)
+            },
+            UIAction(
                 title: "Vider la conversation",
                 image: UIImage(systemName: "trash"),
                 attributes: .destructive
