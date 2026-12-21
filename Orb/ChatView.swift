@@ -531,7 +531,7 @@ struct ChatView: View {
     private func writeTempFile(_ message: ChatMessage, data: Data) -> URL? {
         let rawName = message.attachmentName ?? "fichier"
         let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "._- "))
-        let safeName = String(rawName.unicodeScalars.map { allowed.contains($0) ? $0 : "_" })
+        let safeName = String(rawName.map { $0.unicodeScalars.allSatisfy { allowed.contains($0) } ? $0 : "_" })
         let name = safeName.isEmpty ? "fichier" : safeName
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
         do {
