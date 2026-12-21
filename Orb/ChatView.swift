@@ -11,7 +11,6 @@ struct ChatView: View {
     @State private var showSettings = false
     @State private var showClearConfirm = false
     @State private var showOptions = false
-    @State private var optionsOpenedAt = Date.distantPast
     @State private var isPurgingMailbox = false
     @State private var isAgentTyping: Bool = LaunchOptions.typingInitial
     @State private var mailboxCursor: Int = UserDefaults.standard.integer(forKey: "orbMailboxCursor")
@@ -78,10 +77,6 @@ struct ChatView: View {
             topFade
 
             headerLayer
-
-            if showOptions {
-                optionsOverlay
-            }
         }
         .background(Color.orbBackground.ignoresSafeArea())
         .onChange(of: messages) { _, newValue in
@@ -94,7 +89,20 @@ struct ChatView: View {
         .sheet(isPresented: $showSettings) {
             AgentSettingsView()
         }
-        .confirmationDialog("Vider la conversation ?", isPresented: $showClearConfirm, titleVisibility: .visible) {
+        .confirmationDialog("Conversation", isPresented: $showOptions, titleVisibility: .visible) {
+            Button("Vider la conversation", role: .destructive) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    showClearConfirm = true
+                }
+            }
+            Button("Réglages") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    showSettings = true
+                }
+            }
+            Button("Annuler", role: .cancel) {}
+        }
+        .alert("Vider la conversation ?", isPresented: $showClearConfirm) {
             Button("Tout effacer", role: .destructive) { clearChat() }
             Button("Annuler", role: .cancel) {}
         } message: {
@@ -146,10 +154,7 @@ struct ChatView: View {
                 .accessibilityLabel("Profil de \(displayName)")
                 Spacer(minLength: 0)
                 OrbHeaderButton(systemName: "ellipsis") {
-                    optionsOpenedAt = Date()
-                    withAnimation(.snappy(duration: 0.2)) {
-                        showOptions.toggle()
-                    }
+                    showOptions = true
                 }
                 .accessibilityLabel("Options de la conversation")
             }
@@ -179,76 +184,6 @@ struct ChatView: View {
         .padding(.top, 10)
         .frame(maxWidth: .infinity, alignment: .top)
         .zIndex(1)
-    }
-
-    private var optionsOverlay: some View {
-        ZStack(alignment: .topTrailing) {
-            Color.black.opacity(0.06)
-                .ignoresSafeArea()
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    // Ignore le tout premier tap qui vient d'ouvrir le menu (sinon
-                    // le voile se referme dans la même interaction).
-                    guard Date().timeIntervalSince(optionsOpenedAt) > 0.35 else { return }
-                    withAnimation(.easeOut(duration: 0.15)) {
-                        showOptions = false
-                    }
-                }
-
-            VStack(spacing: 0) {
-                Button {
-                    withAnimation(.easeOut(duration: 0.15)) {
-                        showOptions = false
-                    }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                        showClearConfirm = true
-                    }
-                } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "trash")
-                            .frame(width: 20)
-                        Text("Vider la conversation")
-                        Spacer(minLength: 0)
-                    }
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Color.orbText)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 12)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-
-                Divider().overlay(Color.orbSeparator)
-
-                Button {
-                    withAnimation(.easeOut(duration: 0.15)) {
-                        showOptions = false
-                    }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                        showSettings = true
-                    }
-                } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "gearshape")
-                            .frame(width: 20)
-                        Text("Réglages")
-                        Spacer(minLength: 0)
-                    }
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Color.orbText)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 12)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-            .frame(width: 218)
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .padding(.top, 58)
-            .padding(.trailing, 18)
-            .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .topTrailing)))
-        }
-        .zIndex(10)
     }
 
     // MARK: - Messages
