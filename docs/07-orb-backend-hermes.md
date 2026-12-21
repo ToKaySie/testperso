@@ -71,6 +71,11 @@ Le plugin `orb` fournit aussi :
   réconciliés dans le vault local officiel Hermes (`~/.hermes/vault`, chiffré au
   repos) via `agent/vault_store.py` ; mapping `~/.hermes/orb/vault_map.json` pour
   ne jamais toucher aux autres entrées Hermes.
+- **Adoption sans doublon (v1.2.0)** : une entrée poussée par Orb qui correspond à
+  une entrée login Hermes existante non mappée (label ≈ service, identifiant, origin
+  si site fourni) adopte son handle existant au lieu de créer un doublon (ambiguïté
+  refusée) ; l'opérateur VPS peut aussi adopter explicitement un handle via
+  `vault_bridge.adopt_existing(handle)` pour le faire apparaître dans Orb.
 
 Après mise à jour du plugin dans `~/.hermes/plugins/orb` : redémarrer le gateway,
 puis vérifier `hermes tools list` (activer `orb_planning` si nécessaire) et tester
