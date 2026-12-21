@@ -116,6 +116,11 @@ jobs:
           mkdir -p dist Payload
           cp -R "$APP" Payload/
           zip -qry dist/Orb.ipa Payload
+          # Copie nommee selon le bundle ID : PersoStore/SideStore deduit le
+          # bundle ID attendu du nom de fichier pour l'install via URL, donc
+          # "Orb.ipa" echoue ("com.perso.orb" != "Orb"). Cette copie permet
+          # l'installation/refresh depuis le telephone uniquement.
+          cp dist/Orb.ipa dist/com.perso.orb.ipa
           ls -la dist
 
       - name: Upload screenshots and IPA artifact
@@ -133,9 +138,9 @@ jobs:
         run: |
           set -euo pipefail
           if gh release view orb-latest >/dev/null 2>&1; then
-            gh release upload orb-latest screens/*.png screens/runtime-info.txt dist/Orb.ipa --clobber
+            gh release upload orb-latest screens/*.png screens/runtime-info.txt dist/Orb.ipa dist/com.perso.orb.ipa --clobber
           else
-            gh release create orb-latest screens/*.png screens/runtime-info.txt dist/Orb.ipa \
+            gh release create orb-latest screens/*.png screens/runtime-info.txt dist/Orb.ipa dist/com.perso.orb.ipa \
               --title "Orb (iOS 26+)" \
               --notes "Captures du vrai iOS Simulator Apple (iOS 26+) et IPA non signé de l'app Orb." \
               --prerelease
