@@ -8,9 +8,9 @@ ou réinstalle-la par USB depuis le PC (`authlab install`).
 ## 1. Messages (onglet 1)
 
 - Tu arrives directement dans la conversation avec Orb — pas de liste de contacts.
-- Le haut affiche uniquement le glyphe de l'agent, son nom et « en ligne »,
-  sans fond ni barre. La longue conversation de démonstration (27 messages)
-  se fait défiler vers le haut.
+- Le profil de l'agent flotte au-dessus de la conversation en overlay Liquid Glass
+  (rond pour l'icône, capsule pour le nom et « en ligne ») : aucun fond de barre,
+  les messages défilent dessous et restent visibles autour du profil.
 - Écris dans « Message à Orb… » puis bouton ↑ : la bulle de frappe animée
   apparaît pendant la réponse.
 - **Sans connexion configurée, Orb est en mode démo** (réponses simulées locales).
