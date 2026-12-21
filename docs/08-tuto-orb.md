@@ -20,10 +20,13 @@ ou réinstalle-la par USB depuis le PC (`authlab install`).
 - **Sans connexion configurée, Orb est en mode démo** (réponses simulées locales).
 - Tape le profil centré → personnalise le nom, la description et l'icône de l'agent,
   et branche Hermes (étape 3 ci-dessous).
-- Bouton vitré **« … »** (haut droite) → **Vider la conversation** (confirmation,
-  efface aussi les messages en attente de la mailbox) et **Réglages** (thème
-  **Clair / Sombre**).
-- L'icône de l'app est l'orbe gris clair à étincelles (visible sur l'écran d'accueil).
+- Bouton vitré **« … »** (haut droite) → **Rafraîchir les apps** (lance le raccourci
+  « Refresh PersoStore » : VPN → refresh → VPN off, sans ouvrir PersoStore soi-même ;
+  toucher **OK** sur l’alerte de fin en mode manuel), **Vider la conversation**
+  (confirmation, efface aussi les messages en attente de la mailbox) et **Réglages**
+  (thème **Clair / Sombre**).
+- L'icône de l'app est une étincelle unique et minimaliste sur fond gris clair
+  (visible sur l'écran d'accueil).
 
 ## 2. Planification (onglet 2) — sous-onglets « Aujourd'hui » / « Tâches »
 
