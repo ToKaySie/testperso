@@ -310,6 +310,16 @@ enum LaunchOptions {
         return false
     }
 
+    /// Mode démo utilisé uniquement par les captures CI (`-demo 1`).
+    /// Sur l'iPhone, l'app démarre sans données fictives (tout vient du VPS).
+    static var demoMode: Bool {
+        let args = ProcessInfo.processInfo.arguments
+        if let index = args.firstIndex(of: "-demo"), index + 1 < args.count {
+            return args[index + 1] == "1"
+        }
+        return false
+    }
+
     static var forcedTheme: String? {
         let args = ProcessInfo.processInfo.arguments
         guard let index = args.firstIndex(of: "-theme"), index + 1 < args.count else { return nil }

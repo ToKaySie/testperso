@@ -67,7 +67,7 @@ struct VaultView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Vault")
                     .font(.system(size: 34, weight: .bold))
-                Text("\(entries.count) accès · synchronisés avec Hermes")
+                Text(entries.isEmpty ? "Aucun accès" : "\(entries.count) accès · synchronisés avec Hermes")
                     .font(.subheadline)
                     .foregroundStyle(Color.orbSecondaryText)
             }
@@ -136,6 +136,12 @@ struct VaultView: View {
                     .font(.caption)
                     .foregroundStyle(Color.orbSecondaryText)
                     .lineLimit(1)
+                if !entry.site.isEmpty {
+                    Text(entry.site)
+                        .font(.caption2)
+                        .foregroundStyle(Color.orbSecondaryText)
+                        .lineLimit(1)
+                }
                 Text(isRevealed ? entry.password : "••••••••••")
                     .font(.system(.caption, design: .monospaced))
                     .foregroundStyle(isRevealed ? Color.orbText : Color.orbSecondaryText)
@@ -231,6 +237,12 @@ struct VaultEntryEditorSheet: View {
 
     private let symbols = ["key.fill", "wifi", "envelope.fill", "building.columns.fill", "play.rectangle.fill", "cart.fill"]
 
+    private var isValid: Bool {
+        !service.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+        !username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+        !password.isEmpty
+    }
+
     init(entry: VaultEntry?, onSave: @escaping (VaultEntry) -> Void, onDelete: @escaping () -> Void) {
         self.existing = entry
         self.onSave = onSave
@@ -279,19 +291,23 @@ struct VaultEntryEditorSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(existing == nil ? "Ajouter" : "Enregistrer") {
-                        let trimmed = service.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let trimmedService = service.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let trimmedUser = username.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let trimmedCategory = category.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !trimmedService.isEmpty, !trimmedUser.isEmpty, !password.isEmpty else { return }
                         let entry = VaultEntry(
                             id: existing?.id ?? UUID(),
-                            service: trimmed.isEmpty ? "Nouvel accès" : trimmed,
-                            username: username.isEmpty ? "utilisateur" : username,
-                            password: password.isEmpty ? "motdepasse" : password,
+                            service: trimmedService,
+                            username: trimmedUser,
+                            password: password,
                             symbol: symbol,
-                            category: category,
+                            category: trimmedCategory.isEmpty ? "Général" : trimmedCategory,
                             site: site.trimmingCharacters(in: .whitespacesAndNewlines)
                         )
                         onSave(entry)
                         dismiss()
                     }
+                    .disabled(!isValid)
                 }
             }
             .confirmationDialog("Supprimer cet accès ?", isPresented: $showDeleteConfirm, titleVisibility: .visible) {

@@ -25,12 +25,19 @@ except ImportError:  # pragma: no cover
     fcntl = None  # type: ignore[assignment]
 
 
+def _hermes_home() -> Path:
+    try:
+        from hermes_constants import get_hermes_home  # type: ignore
+        return Path(get_hermes_home())
+    except Exception:
+        return Path(os.environ.get("HERMES_HOME", Path.home() / ".hermes"))
+
+
 def _default_map_path() -> Path:
     raw = os.environ.get("ORB_VAULT_MAP_PATH", "").strip()
     if raw:
         return Path(raw)
-    home = Path(os.environ.get("HERMES_HOME", Path.home() / ".hermes"))
-    return home / "orb" / "vault_map.json"
+    return _hermes_home() / "orb" / "vault_map.json"
 
 
 class _FileLock:

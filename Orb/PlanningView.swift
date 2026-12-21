@@ -1,11 +1,32 @@
 import SwiftUI
 
+enum PlanningEditorItem: Identifiable {
+    case new
+    case event(PlanEvent)
+    case block(ScheduleBlock)
+    case task(HomeworkItem)
+
+    var id: String {
+        switch self {
+        case .new:
+            return "new"
+        case .event(let event):
+            return "event-\(event.id.uuidString)"
+        case .block(let block):
+            return "block-\(block.id.uuidString)"
+        case .task(let task):
+            return "task-\(task.id.uuidString)"
+        }
+    }
+}
+
 struct PlanningView: View {
     @ObservedObject var store: OrbPlanningStore
 
     @State private var selectedDay: Int = OrbCalendar.todayIndex
     @State private var subTab: Int = LaunchOptions.initialSubTab
     @State private var showSchedule: Bool = LaunchOptions.showScheduleInitial
+    @State private var editorItem: PlanningEditorItem?
 
     private var today: Int { OrbCalendar.todayIndex }
 
@@ -35,20 +56,33 @@ struct PlanningView: View {
             }
         }
         .background(Color.orbBackground.ignoresSafeArea())
+        .sheet(item: $editorItem) { item in
+            PlanningItemEditorSheet(item: item, store: store)
+        }
     }
 
     // MARK: - En-tête et sous-onglets
 
     private var header: some View {
-        HStack(alignment: .center) {
+        HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Planification")
                     .font(.system(size: 34, weight: .bold))
-                Text(subTab == 0 ? "Vue quotidienne" : "Toutes les tâches à venir")
-                    .font(.subheadline)
-                    .foregroundStyle(Color.orbSecondaryText)
+                HStack(spacing: 6) {
+                    Text(subTab == 0 ? "Vue quotidienne" : "Toutes les tâches à venir")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.orbSecondaryText)
+                    if store.isSyncing {
+                        ProgressView()
+                            .controlSize(.mini)
+                    }
+                }
             }
             Spacer()
+            OrbHeaderButton(systemName: "plus") {
+                editorItem = .new
+            }
+            .accessibilityLabel("Ajouter au planning")
         }
         .padding(.horizontal, 20)
         .padding(.top, 10)
@@ -96,14 +130,18 @@ struct PlanningView: View {
     private var dayNavigation: some View {
         HStack {
             OrbHeaderButton(systemName: "chevron.left") {
-                selectedDay = (selectedDay + 6) % 7
+                withAnimation(.snappy(duration: 0.2)) {
+                    selectedDay = (selectedDay + 6) % 7
+                }
             }
+            .accessibilityLabel("Jour précédent")
 
             Spacer()
 
             VStack(spacing: 2) {
                 Text(OrbCalendar.fullDateLabel(for: selectedDay))
                     .font(.headline)
+                    .contentTransition(.opacity)
                 if selectedDay == today {
                     Text("Aujourd'hui")
                         .font(.caption)
@@ -114,8 +152,11 @@ struct PlanningView: View {
             Spacer()
 
             OrbHeaderButton(systemName: "chevron.right") {
-                selectedDay = (selectedDay + 1) % 7
+                withAnimation(.snappy(duration: 0.2)) {
+                    selectedDay = (selectedDay + 1) % 7
+                }
             }
+            .accessibilityLabel("Jour suivant")
         }
         .padding(.horizontal, 24)
     }
@@ -158,7 +199,13 @@ struct PlanningView: View {
                         }
                         .padding(.horizontal, 14)
                         .padding(.vertical, 10)
+                        .contentShape(Rectangle())
                         .contextMenu {
+                            Button {
+                                editorItem = .block(block)
+                            } label: {
+                                Label("Modifier", systemImage: "pencil")
+                            }
                             Button(role: .destructive) {
                                 store.deleteScheduleBlock(block)
                             } label: {
@@ -212,7 +259,13 @@ struct PlanningView: View {
                         }
                         .padding(.horizontal, 14)
                         .padding(.vertical, 10)
+                        .contentShape(Rectangle())
                         .contextMenu {
+                            Button {
+                                editorItem = .task(item)
+                            } label: {
+                                Label("Modifier", systemImage: "pencil")
+                            }
                             Button(role: .destructive) {
                                 store.deleteTask(item)
                             } label: {
@@ -266,7 +319,13 @@ struct PlanningView: View {
                         }
                         .padding(.horizontal, 14)
                         .padding(.vertical, 10)
+                        .contentShape(Rectangle())
                         .contextMenu {
+                            Button {
+                                editorItem = .event(event)
+                            } label: {
+                                Label("Modifier", systemImage: "pencil")
+                            }
                             Button(role: .destructive) {
                                 store.deleteEvent(event)
                             } label: {
@@ -294,5 +353,247 @@ struct PlanningView: View {
 
     private func scheduleBlocks(for day: Int) -> [ScheduleBlock] {
         store.scheduleBlocks.filter { $0.weekday == day }.sorted { $0.sortValue < $1.sortValue }
+    }
+}
+
+// MARK: - Éditeur d'élément de planning
+
+struct PlanningItemEditorSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject var store: OrbPlanningStore
+    let item: PlanningEditorItem
+
+    enum EditionKind: Int, CaseIterable {
+        case event = 0
+        case block = 1
+        case task = 2
+    }
+
+    @State private var kind: EditionKind
+    @State private var title: String
+    @State private var weekday: Int
+    @State private var time: Date
+    @State private var endTime: Date
+    @State private var repeatDaily: Bool
+    @State private var location: String
+    @State private var scheduleKind: ScheduleKind
+    @State private var subject: String
+    @State private var dueLabel: String
+
+    private let existingID: UUID?
+    private let existingSymbol: String
+
+    init(item: PlanningEditorItem, store: OrbPlanningStore) {
+        self.item = item
+        self.store = store
+        let calendar = Calendar.current
+        func date(_ hour: Int, _ minute: Int) -> Date {
+            calendar.date(bySettingHour: hour, minute: minute, second: 0, of: Date()) ?? Date()
+        }
+
+        switch item {
+        case .new:
+            _kind = State(initialValue: .event)
+            _title = State(initialValue: "")
+            _weekday = State(initialValue: OrbCalendar.todayIndex)
+            _time = State(initialValue: date(9, 0))
+            _endTime = State(initialValue: date(10, 0))
+            _repeatDaily = State(initialValue: false)
+            _location = State(initialValue: "")
+            _scheduleKind = State(initialValue: .cours)
+            _subject = State(initialValue: "")
+            _dueLabel = State(initialValue: "")
+            existingID = nil
+            existingSymbol = "calendar"
+        case .event(let event):
+            _kind = State(initialValue: .event)
+            _title = State(initialValue: event.title)
+            _weekday = State(initialValue: event.weekday)
+            _time = State(initialValue: date(event.hour, event.minute))
+            _endTime = State(initialValue: date(min(event.hour + 1, 23), event.minute))
+            _repeatDaily = State(initialValue: event.repeatDaily)
+            _location = State(initialValue: "")
+            _scheduleKind = State(initialValue: .cours)
+            _subject = State(initialValue: "")
+            _dueLabel = State(initialValue: "")
+            existingID = event.id
+            existingSymbol = event.symbol
+        case .block(let block):
+            _kind = State(initialValue: .block)
+            _title = State(initialValue: block.title)
+            _weekday = State(initialValue: block.weekday)
+            _time = State(initialValue: date(block.startHour, block.startMinute))
+            _endTime = State(initialValue: date(block.endHour, block.endMinute))
+            _repeatDaily = State(initialValue: false)
+            _location = State(initialValue: block.location)
+            _scheduleKind = State(initialValue: block.kind)
+            _subject = State(initialValue: "")
+            _dueLabel = State(initialValue: "")
+            existingID = block.id
+            existingSymbol = "calendar"
+        case .task(let task):
+            _kind = State(initialValue: .task)
+            _title = State(initialValue: task.title)
+            _weekday = State(initialValue: task.dueWeekday)
+            _time = State(initialValue: date(9, 0))
+            _endTime = State(initialValue: date(10, 0))
+            _repeatDaily = State(initialValue: false)
+            _location = State(initialValue: "")
+            _scheduleKind = State(initialValue: .cours)
+            _subject = State(initialValue: task.subject)
+            _dueLabel = State(initialValue: task.dueLabel)
+            existingID = task.id
+            existingSymbol = "calendar"
+        }
+    }
+
+    private var trimmedTitle: String {
+        title.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func components(_ date: Date) -> (hour: Int, minute: Int) {
+        let c = Calendar.current.dateComponents([.hour, .minute], from: date)
+        return (c.hour ?? 0, c.minute ?? 0)
+    }
+
+    private var blockTimeValid: Bool {
+        let start = components(time)
+        let end = components(endTime)
+        return end.hour * 60 + end.minute > start.hour * 60 + start.minute
+    }
+
+    private var canSave: Bool {
+        guard !trimmedTitle.isEmpty else { return false }
+        if kind == .block && !blockTimeValid { return false }
+        return true
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if existingID == nil {
+                    Section {
+                        Picker("Type", selection: $kind) {
+                            Text("Événement").tag(EditionKind.event)
+                            Text("Séance").tag(EditionKind.block)
+                            Text("Devoir").tag(EditionKind.task)
+                        }
+                        .pickerStyle(.segmented)
+                    }
+                }
+
+                if kind == .event {
+                    Section("Événement") {
+                        TextField("Titre", text: $title)
+                        Picker("Jour", selection: $weekday) {
+                            ForEach(0..<7, id: \.self) { day in
+                                Text(OrbCalendar.dayFullNames[day]).tag(day)
+                            }
+                        }
+                        DatePicker("Heure", selection: $time, displayedComponents: .hourAndMinute)
+                        Toggle("Tous les jours", isOn: $repeatDaily)
+                    }
+                } else if kind == .block {
+                    Section("Séance d'emploi du temps") {
+                        TextField("Matière / titre", text: $title)
+                        Picker("Jour", selection: $weekday) {
+                            ForEach(0..<7, id: \.self) { day in
+                                Text(OrbCalendar.dayFullNames[day]).tag(day)
+                            }
+                        }
+                        DatePicker("Début", selection: $time, displayedComponents: .hourAndMinute)
+                        DatePicker("Fin", selection: $endTime, displayedComponents: .hourAndMinute)
+                        if !blockTimeValid {
+                            Text("L'heure de fin doit être après le début.")
+                                .font(.caption)
+                                .foregroundStyle(Color.orbSecondaryText)
+                        }
+                        TextField("Lieu", text: $location)
+                        Picker("Type de séance", selection: $scheduleKind) {
+                            ForEach(ScheduleKind.allCases, id: \.self) { value in
+                                Text(value.rawValue).tag(value)
+                            }
+                        }
+                    }
+                } else {
+                    Section("Devoir") {
+                        TextField("Intitulé", text: $title)
+                        TextField("Matière", text: $subject)
+                        Picker("Jour de rendu", selection: $weekday) {
+                            ForEach(0..<7, id: \.self) { day in
+                                Text(OrbCalendar.dayFullNames[day]).tag(day)
+                            }
+                        }
+                        TextField("Échéance (ex. Jeudi · 18:00)", text: $dueLabel)
+                    }
+                }
+            }
+            .navigationTitle(existingID == nil ? "Nouvel élément" : "Modifier")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Annuler") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Enregistrer") { save() }
+                        .disabled(!canSave)
+                }
+            }
+        }
+    }
+
+    private func save() {
+        let start = components(time)
+        switch kind {
+        case .event:
+            let event = PlanEvent(
+                id: existingID ?? UUID(),
+                title: trimmedTitle,
+                weekday: weekday,
+                hour: start.hour,
+                minute: start.minute,
+                symbol: existingSymbol,
+                repeatDaily: repeatDaily
+            )
+            if existingID == nil {
+                store.addEvent(event)
+            } else {
+                store.updateEvent(event)
+            }
+        case .block:
+            let end = components(endTime)
+            let block = ScheduleBlock(
+                id: existingID ?? UUID(),
+                title: trimmedTitle,
+                weekday: weekday,
+                startHour: start.hour,
+                startMinute: start.minute,
+                endHour: end.hour,
+                endMinute: end.minute,
+                location: location.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "À définir" : location.trimmingCharacters(in: .whitespacesAndNewlines),
+                kind: scheduleKind
+            )
+            if existingID == nil {
+                store.addScheduleBlock(block)
+            } else {
+                store.updateScheduleBlock(block)
+            }
+        case .task:
+            let trimmedSubject = subject.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmedDue = dueLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+            let task = HomeworkItem(
+                id: existingID ?? UUID(),
+                title: trimmedTitle,
+                subject: trimmedSubject.isEmpty ? "Général" : trimmedSubject,
+                dueWeekday: weekday,
+                dueLabel: trimmedDue.isEmpty ? "À venir" : trimmedDue
+            )
+            if existingID == nil {
+                store.addTask(task)
+            } else {
+                store.updateTask(task)
+            }
+        }
+        dismiss()
     }
 }

@@ -6,12 +6,15 @@ import Combine
 enum ChatStore {
     private static let key = "orbChatMessagesData"
 
+    /// Charge la conversation persistée. Une conversation vide sauvegardée (après
+    /// « Vider la conversation ») reste vide ; sans sauvegarde, l'app réelle démarre
+    /// vierge et seul le mode démo CI (`-demo 1`) charge les exemples.
     static func load() -> [ChatMessage] {
-        guard let data = UserDefaults.standard.data(forKey: key),
-              let decoded = try? JSONDecoder().decode([ChatMessage].self, from: data) else {
-            return ChatMessage.samples
+        if let data = UserDefaults.standard.data(forKey: key),
+           let decoded = try? JSONDecoder().decode([ChatMessage].self, from: data) {
+            return decoded
         }
-        return decoded
+        return LaunchOptions.demoMode ? ChatMessage.samples : []
     }
 
     static func save(_ messages: [ChatMessage]) {
@@ -35,10 +38,11 @@ final class OrbPlanningStore: ObservableObject {
     @Published var revision: Int = 0
     @Published var syncStatus: String?
     @Published var isSyncing = false
+    @Published var lastSyncedAt: Date?
 
+    private let cacheKey = "orbPlanningCache"
     private var isDirty = false
-    private var cacheKey = "orbPlanningCache"
-    private var syncTask: Task<Void, Never>?
+    private var isPushing = false
 
     init() {
         loadCache()
@@ -48,7 +52,9 @@ final class OrbPlanningStore: ObservableObject {
         if let data = UserDefaults.standard.data(forKey: cacheKey),
            let snapshot = try? JSONDecoder().decode(PlanningSnapshot.self, from: data) {
             apply(snapshot)
-        } else {
+            return
+        }
+        if LaunchOptions.demoMode {
             events = PlanEvent.samples
             scheduleBlocks = ScheduleBlock.samples
             tasks = HomeworkItem.samples
@@ -58,8 +64,7 @@ final class OrbPlanningStore: ObservableObject {
     }
 
     private func saveCache() {
-        let snapshot = snapshot()
-        if let data = try? JSONEncoder().encode(snapshot) {
+        if let data = try? JSONEncoder().encode(snapshot()) {
             UserDefaults.standard.set(data, forKey: cacheKey)
         }
     }
@@ -76,7 +81,7 @@ final class OrbPlanningStore: ObservableObject {
         saveCache()
     }
 
-    /// Mutation locale + sauvegarde cache + push serveur.
+    /// Mutation locale + sauvegarde du cache + push serveur.
     func mutate(_ change: (inout PlanningSnapshot) -> Void) {
         var snap = snapshot()
         change(&snap)
@@ -88,62 +93,134 @@ final class OrbPlanningStore: ObservableObject {
         Task { await push() }
     }
 
+    // MARK: Événements
+
+    func addEvent(_ event: PlanEvent) {
+        mutate { $0.events.append(event) }
+    }
+
+    func updateEvent(_ event: PlanEvent) {
+        mutate { snap in
+            guard let index = snap.events.firstIndex(where: { $0.id == event.id }) else { return }
+            snap.events[index] = event
+        }
+    }
+
     func deleteEvent(_ event: PlanEvent) {
         mutate { $0.events.removeAll { $0.id == event.id } }
+    }
+
+    // MARK: Emploi du temps
+
+    func addScheduleBlock(_ block: ScheduleBlock) {
+        mutate { $0.scheduleBlocks.append(block) }
+    }
+
+    func updateScheduleBlock(_ block: ScheduleBlock) {
+        mutate { snap in
+            guard let index = snap.scheduleBlocks.firstIndex(where: { $0.id == block.id }) else { return }
+            snap.scheduleBlocks[index] = block
+        }
     }
 
     func deleteScheduleBlock(_ block: ScheduleBlock) {
         mutate { $0.scheduleBlocks.removeAll { $0.id == block.id } }
     }
 
+    // MARK: Devoirs / tâches
+
+    func addTask(_ task: HomeworkItem) {
+        mutate { $0.tasks.append(task) }
+    }
+
+    func updateTask(_ task: HomeworkItem) {
+        mutate { snap in
+            guard let index = snap.tasks.firstIndex(where: { $0.id == task.id }) else { return }
+            snap.tasks[index] = task
+        }
+    }
+
     func deleteTask(_ task: HomeworkItem) {
         mutate { $0.tasks.removeAll { $0.id == task.id } }
     }
 
+    // MARK: Synchronisation
+
     private func refreshOnce() async throws {
         guard let client = OrbPlatformClient.configured() else { return }
         let remote = try await client.getPlanning()
-        if remote.revision >= revision && !isDirty {
+        if !isDirty && remote.revision >= revision {
             apply(remote)
             syncStatus = nil
+            lastSyncedAt = Date()
         }
     }
 
     func push() async {
-        guard let client = OrbPlatformClient.configured(), isDirty else { return }
+        guard !isPushing else { return }
+        guard OrbPlatformClient.configured() != nil else { return }
+        isPushing = true
         isSyncing = true
-        let sent = snapshot()
-        isDirty = false
-        do {
-            let saved = try await client.putPlanning(sent)
-            // Si aucune nouvelle modif n'est arrivée pendant l'envoi, on applique la version serveur.
-            if !isDirty {
-                apply(saved)
-                syncStatus = nil
+        defer {
+            isPushing = false
+            isSyncing = false
+        }
+
+        while isDirty {
+            guard let client = OrbPlatformClient.configured() else {
+                isDirty = true
+                break
             }
+            let sent = snapshot()
+            isDirty = false
+            do {
+                let saved = try await client.putPlanning(sent)
+                if isDirty {
+                    // Nouvelles modifs locales pendant l'envoi : on les garde et on
+                    // adopte la révision serveur comme nouvelle base pour le prochain PUT.
+                    revision = saved.revision
+                    saveCache()
+                } else {
+                    apply(saved)
+                }
+                syncStatus = nil
+                lastSyncedAt = Date()
+            } catch OrbPlanningSyncError.conflict(let server) {
+                // Conflit de révision : l'agent Hermes a modifié le planning entre-temps,
+                // sa version fait foi et sera renvoyée à l'app.
+                isDirty = false
+                apply(server)
+                syncStatus = "Planning actualisé depuis Hermes (modification concurrente)."
+                lastSyncedAt = Date()
+                break
+            } catch {
+                isDirty = true
+                syncStatus = "Planning non synchronisé : \(error.localizedDescription)"
+                break
+            }
+        }
+    }
+
+    func syncNow() async {
+        guard OrbPlatformClient.configured() != nil else { return }
+        if isDirty {
+            await push()
+            return
+        }
+        do {
+            try await refreshOnce()
         } catch {
-            isDirty = true
             syncStatus = "Planning non synchronisé : \(error.localizedDescription)"
         }
-        isSyncing = false
     }
 
     func startSyncLoop() async {
-        guard syncTask == nil else { return }
-        if OrbPlatformClient.configured() == nil {
-            return
-        }
+        guard OrbPlatformClient.configured() != nil else { return }
+        await syncNow()
         while !Task.isCancelled {
-            do {
-                if !isDirty {
-                    try await refreshOnce()
-                } else {
-                    await push()
-                }
-            } catch {
-                syncStatus = "Planning non synchronisé : \(error.localizedDescription)"
-            }
             try? await Task.sleep(nanoseconds: 15_000_000_000)
+            if Task.isCancelled { break }
+            await syncNow()
         }
     }
 }
@@ -154,9 +231,12 @@ final class OrbPlanningStore: ObservableObject {
 final class OrbVaultStore: ObservableObject {
     @Published var entries: [VaultEntry] = []
     @Published var syncStatus: String?
+    @Published var isSyncing = false
 
     private let keychainAccount = "vault"
     private var hasLocalCache = false
+    private var needsPush = false
+    private var isPushing = false
 
     init() {
         if let raw = KeychainStore.read(account: keychainAccount),
@@ -164,8 +244,11 @@ final class OrbVaultStore: ObservableObject {
            let decoded = try? JSONDecoder().decode([VaultEntry].self, from: data) {
             entries = decoded
             hasLocalCache = true
-        } else {
+        } else if LaunchOptions.demoMode {
             entries = VaultEntry.samples
+            hasLocalCache = true
+        } else {
+            entries = []
         }
     }
 
@@ -180,44 +263,76 @@ final class OrbVaultStore: ObservableObject {
     func add(_ entry: VaultEntry) {
         entries.append(entry)
         saveLocal()
-        Task { await push() }
+        schedulePush()
     }
 
     func update(_ entry: VaultEntry) {
         guard let index = entries.firstIndex(where: { $0.id == entry.id }) else { return }
         entries[index] = entry
         saveLocal()
-        Task { await push() }
+        schedulePush()
     }
 
     func delete(_ entry: VaultEntry) {
         entries.removeAll { $0.id == entry.id }
         saveLocal()
+        schedulePush()
+    }
+
+    private func schedulePush() {
+        needsPush = true
         Task { await push() }
     }
 
-    func startSyncLoop() async {
-        guard let client = OrbPlatformClient.configured() else { return }
-        if !hasLocalCache {
+    func push() async {
+        guard !isPushing else { return }
+        guard let client = OrbPlatformClient.configured() else {
+            syncStatus = "Vault non synchronisé : connexion Hermes non configurée."
+            return
+        }
+        isPushing = true
+        isSyncing = true
+        defer {
+            isPushing = false
+            isSyncing = false
+        }
+        while needsPush {
+            needsPush = false
+            let snapshot = entries
             do {
-                let remote = try await client.getVault()
-                if !remote.isEmpty {
-                    entries = remote
-                    saveLocal()
-                }
+                try await client.putVault(snapshot)
+                syncStatus = "Vault synchronisé avec Hermes"
             } catch {
-                // silencieux : on garde les exemples locaux
+                needsPush = true
+                syncStatus = "Vault non synchronisé : \(error.localizedDescription)"
+                break
             }
         }
     }
 
-    func push() async {
+    func syncNow() async {
         guard let client = OrbPlatformClient.configured() else { return }
-        do {
-            try await client.putVault(entries)
-            syncStatus = "Vault synchronisé avec Hermes"
-        } catch {
-            syncStatus = "Vault non synchronisé : \(error.localizedDescription)"
+        if !hasLocalCache {
+            do {
+                let remote = try await client.getVault()
+                entries = remote
+                saveLocal()
+                syncStatus = remote.isEmpty ? nil : "Vault synchronisé avec Hermes"
+            } catch {
+                syncStatus = "Vault non synchronisé : \(error.localizedDescription)"
+                return
+            }
+        }
+        if needsPush {
+            await push()
+        }
+    }
+
+    func startSyncLoop() async {
+        guard OrbPlatformClient.configured() != nil else { return }
+        while !Task.isCancelled {
+            await syncNow()
+            try? await Task.sleep(nanoseconds: 20_000_000_000)
         }
     }
 }

@@ -8,6 +8,17 @@ struct MailboxMessage: Decodable, Identifiable, Sendable {
     var id: Int { seq }
 }
 
+enum OrbPlanningSyncError: LocalizedError {
+    case conflict(PlanningSnapshot)
+
+    var errorDescription: String? {
+        switch self {
+        case .conflict:
+            return "Le planning a été modifié ailleurs (agent Hermes)."
+        }
+    }
+}
+
 struct PlanningSnapshot: Codable, Equatable {
     var revision: Int
     var events: [PlanEvent]
@@ -64,6 +75,11 @@ extension OrbPlatformClient {
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw HermesError.invalidBaseURL }
         if http.statusCode == 401 || http.statusCode == 403 { throw HermesError.unauthorized }
+        if http.statusCode == 409 {
+            if let server = try? JSONDecoder().decode(PlanningSnapshot.self, from: data) {
+                throw OrbPlanningSyncError.conflict(server)
+            }
+        }
         guard http.statusCode == 200 else { throw HermesError.badStatus(http.statusCode) }
         return try JSONDecoder().decode(PlanningSnapshot.self, from: data)
     }

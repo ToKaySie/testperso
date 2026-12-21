@@ -28,12 +28,19 @@ VALID_KINDS = ["Cours", "TD", "TP", "Devoir", "Examen", "Personnel"]
 DEFAULT_SYMBOLS = ["calendar", "sun.max.fill", "brain.head.profile", "laptopcomputer", "cross.case.fill", "figure.run", "cart.fill", "phone.fill", "fork.knife", "house.fill", "cup.and.saucer.fill", "book.closed.fill"]
 
 
+def _hermes_home() -> Path:
+    try:
+        from hermes_constants import get_hermes_home  # type: ignore
+        return Path(get_hermes_home())
+    except Exception:
+        return Path(os.environ.get("HERMES_HOME", Path.home() / ".hermes"))
+
+
 def _default_path() -> Path:
     raw = os.environ.get("ORB_PLANNING_PATH", "").strip()
     if raw:
         return Path(raw)
-    home = Path(os.environ.get("HERMES_HOME", Path.home() / ".hermes"))
-    return home / "orb" / "planning.json"
+    return _hermes_home() / "orb" / "planning.json"
 
 
 def _default_data() -> dict[str, Any]:

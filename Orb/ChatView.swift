@@ -10,17 +10,22 @@ struct ChatView: View {
     @State private var showProfile = LaunchOptions.showProfileInitial
     @State private var showSettings = false
     @State private var showClearConfirm = false
+    @State private var showOptions = false
     @State private var isAgentTyping: Bool = LaunchOptions.typingInitial
     @State private var mailboxCursor: Int = UserDefaults.standard.integer(forKey: "orbMailboxCursor")
+    @State private var chatGeneration = 0
     @FocusState private var inputFocused: Bool
 
+    private var displayName: String { agentName.isEmpty ? "Orb" : agentName }
+    private var canSend: Bool { !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
     var body: some View {
-        ZStack(alignment: .topTrailing) {
+        ZStack(alignment: .top) {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 10) {
                         if messages.isEmpty && !isAgentTyping {
-                            Text("Écris ton premier message à \(agentName.isEmpty ? "Orb" : agentName).")
+                            Text("Écris ton premier message à \(displayName).")
                                 .font(.footnote)
                                 .foregroundStyle(Color.orbSecondaryText)
                                 .padding(.top, 140)
@@ -31,58 +36,48 @@ struct ChatView: View {
                         if isAgentTyping {
                             typingRow.id("typing")
                         }
-                        Color.clear.frame(height: 88).id("bottom")
+                        Color.clear.frame(height: 1).id("bottom")
                     }
                     .padding(.horizontal, 16)
-                    .padding(.top, 112)
+                    .padding(.top, 124)
                     .padding(.bottom, 8)
                 }
                 .scrollDismissesKeyboard(.interactively)
+                .defaultScrollAnchor(.bottom)
                 .onAppear {
-                    if !LaunchOptions.topInitial {
-                        proxy.scrollTo("bottom", anchor: .bottom)
+                    guard !LaunchOptions.topInitial else { return }
+                    scrollToBottom(proxy, animated: false)
+                    Task { @MainActor in
+                        try? await Task.sleep(nanoseconds: 220_000_000)
+                        scrollToBottom(proxy, animated: false)
                     }
                 }
                 .onChange(of: messages.count) { _, _ in
-                    withAnimation(.easeOut(duration: 0.2)) {
-                        proxy.scrollTo("bottom", anchor: .bottom)
-                    }
+                    scrollToBottom(proxy, animated: true)
                 }
                 .onChange(of: isAgentTyping) { _, typing in
                     if typing {
-                        withAnimation(.easeOut(duration: 0.2)) {
-                            proxy.scrollTo("typing", anchor: .bottom)
+                        scrollToBottom(proxy, animated: true)
+                    }
+                }
+                .onChange(of: inputFocused) { _, focused in
+                    if focused {
+                        Task { @MainActor in
+                            try? await Task.sleep(nanoseconds: 250_000_000)
+                            scrollToBottom(proxy, animated: true)
                         }
                     }
                 }
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    inputBar
+                }
             }
 
-            headerOverlay
+            headerLayer
 
-            Menu {
-                Button(role: .destructive) {
-                    showClearConfirm = true
-                } label: {
-                    Label("Vider la conversation", systemImage: "trash")
-                }
-                Button {
-                    showSettings = true
-                } label: {
-                    Label("Réglages", systemImage: "gearshape")
-                }
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Color.orbText)
-                    .frame(width: 36, height: 36)
-                    .glassEffect(.regular.interactive(), in: .circle)
+            if showOptions {
+                optionsOverlay
             }
-            .accessibilityLabel("Options de la conversation")
-            .padding(.top, 14)
-            .padding(.trailing, 18)
-        }
-        .overlay(alignment: .bottom) {
-            inputBar
         }
         .background(Color.orbBackground.ignoresSafeArea())
         .onChange(of: messages) { _, newValue in
@@ -103,46 +98,141 @@ struct ChatView: View {
         }
     }
 
-    /// Profil flottant en overlay Liquid Glass : rond pour l'icône + capsule pour
-    /// le nom et le statut. Aucun fond rectangulaire, la conversation reste visible.
-    private var headerOverlay: some View {
-        VStack(spacing: 6) {
-            Button {
-                showProfile = true
-            } label: {
-                Image(systemName: agentSymbol)
-                    .font(.system(size: 24, weight: .semibold))
-                    .foregroundStyle(Color.orbText)
-                    .frame(width: 46, height: 46)
-                    .glassEffect(.regular.interactive(), in: .circle)
-            }
-            .buttonStyle(.plain)
-            .contentShape(Circle())
-            .accessibilityLabel("Profil de \(agentName.isEmpty ? "Orb" : agentName)")
+    // MARK: - En-tête flottant
 
-            Button {
-                showProfile = true
-            } label: {
-                VStack(spacing: 1) {
-                    Text(agentName.isEmpty ? "Orb" : agentName)
-                        .font(.subheadline.weight(.semibold))
+    /// Profil flottant en overlay Liquid Glass : rond pour l'icône + capsule pour
+    /// le nom et le statut, et bouton « … » en verre à droite. Aucun fond
+    /// rectangulaire, la conversation reste visible derrière.
+    private var headerLayer: some View {
+        ZStack(alignment: .top) {
+            VStack(spacing: 6) {
+                Button {
+                    showProfile = true
+                } label: {
+                    Image(systemName: agentSymbol)
+                        .font(.system(size: 24, weight: .semibold))
                         .foregroundStyle(Color.orbText)
-                    Text(isAgentTyping ? "écrit…" : "en ligne")
-                        .font(.caption2)
-                        .foregroundStyle(Color.orbSecondaryText)
-                        .contentTransition(.opacity)
+                        .frame(width: 46, height: 46)
+                        .glassEffect(.regular.interactive(), in: .circle)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 7)
-                .glassEffect(.regular.interactive(), in: .capsule)
+                .buttonStyle(.plain)
+                .contentShape(Circle())
+                .accessibilityLabel("Profil de \(displayName)")
+
+                Button {
+                    showProfile = true
+                } label: {
+                    VStack(spacing: 1) {
+                        Text(displayName)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color.orbText)
+                        Text(isAgentTyping ? "écrit…" : "en ligne")
+                            .font(.caption2)
+                            .foregroundStyle(Color.orbSecondaryText)
+                            .contentTransition(.opacity)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 7)
+                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .animation(.easeInOut(duration: 0.2), value: isAgentTyping)
+                }
+                .buttonStyle(.plain)
+                .contentShape(Capsule())
+                .accessibilityLabel("Profil de \(displayName)")
             }
-            .buttonStyle(.plain)
-            .contentShape(Capsule())
-            .accessibilityLabel("Profil de \(agentName.isEmpty ? "Orb" : agentName)")
+            .padding(.top, 10)
+
+            HStack {
+                Spacer()
+                Button {
+                    withAnimation(.snappy(duration: 0.2)) {
+                        showOptions.toggle()
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Color.orbText)
+                        .frame(width: 36, height: 36)
+                        .glassEffect(.regular.interactive(), in: .circle)
+                }
+                .buttonStyle(.plain)
+                .contentShape(Circle())
+                .accessibilityLabel("Options de la conversation")
+            }
+            .padding(.top, 14)
+            .padding(.trailing, 18)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 10)
+        .frame(maxWidth: .infinity, alignment: .top)
     }
+
+    private var optionsOverlay: some View {
+        ZStack(alignment: .topTrailing) {
+            Color.black.opacity(0.001)
+                .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    withAnimation(.easeOut(duration: 0.15)) {
+                        showOptions = false
+                    }
+                }
+
+            VStack(spacing: 0) {
+                Button {
+                    withAnimation(.easeOut(duration: 0.15)) {
+                        showOptions = false
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                        showClearConfirm = true
+                    }
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "trash")
+                            .frame(width: 20)
+                        Text("Vider la conversation")
+                        Spacer(minLength: 0)
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Color.orbText)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Divider().overlay(Color.orbSeparator)
+
+                Button {
+                    withAnimation(.easeOut(duration: 0.15)) {
+                        showOptions = false
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                        showSettings = true
+                    }
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "gearshape")
+                            .frame(width: 20)
+                        Text("Réglages")
+                        Spacer(minLength: 0)
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Color.orbText)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            .frame(width: 218)
+            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .padding(.top, 58)
+            .padding(.trailing, 18)
+            .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .topTrailing)))
+        }
+        .zIndex(10)
+    }
+
+    // MARK: - Messages
 
     private var typingRow: some View {
         HStack {
@@ -170,12 +260,13 @@ struct ChatView: View {
         .frame(maxWidth: .infinity)
     }
 
+    // MARK: - Barre d'envoi
+
     /// Barre d'envoi flottante : champ en matériau dépoli et bouton rond en verre
-    /// interactif. Aucun bandeau opaque derrière — la conversation défile dessous.
+    /// liquide natif. Aucun bandeau opaque derrière — la conversation défile dessous.
     private var inputBar: some View {
         HStack(alignment: .bottom, spacing: 10) {
-            TextField("Message à Orb…", text: $draft, axis: .vertical)
-                .lineLimit(1...4)
+            TextField("Message à \(displayName)…", text: $draft)
                 .focused($inputFocused)
                 .submitLabel(.send)
                 .onSubmit { send() }
@@ -191,26 +282,49 @@ struct ChatView: View {
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(Color.orbText)
                     .frame(width: 40, height: 40)
-                    .glassEffect(.regular.interactive(), in: .circle)
             }
-            .buttonStyle(.plain)
-            .contentShape(Circle())
-            .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            .opacity(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.45 : 1)
+            .buttonStyle(.glass)
+            .buttonBorderShape(.circle)
+            .disabled(!canSend)
+            .opacity(canSend ? 1 : 0.45)
             .accessibilityLabel("Envoyer")
         }
         .padding(.horizontal, 14)
-        .padding(.bottom, 8)
+        .padding(.top, 6)
+        .padding(.bottom, 6)
     }
+
+    private func scrollToBottom(_ proxy: ScrollViewProxy, animated: Bool) {
+        if animated {
+            withAnimation(.easeOut(duration: 0.22)) {
+                proxy.scrollTo("bottom", anchor: .bottom)
+            }
+        } else {
+            proxy.scrollTo("bottom", anchor: .bottom)
+        }
+    }
+
+    // MARK: - Actions
 
     private func clearChat() {
         messages.removeAll()
         draft = ""
         isAgentTyping = false
+        chatGeneration += 1
         ChatStore.clear()
-        if let client = OrbPlatformClient.configured() {
-            let cursor = mailboxCursor
-            Task { await client.ack(after: cursor) }
+
+        let startCursor = mailboxCursor
+        Task { @MainActor in
+            guard let client = OrbPlatformClient.configured() else { return }
+            // Purge la mailbox : on récupère le curseur courant sans rien afficher,
+            // puis on acquitte tout pour que les anciens messages ne reviennent pas.
+            if let result = try? await client.pollMessages(after: startCursor, waitSeconds: 0) {
+                if result.cursor > mailboxCursor {
+                    mailboxCursor = result.cursor
+                    UserDefaults.standard.set(mailboxCursor, forKey: "orbMailboxCursor")
+                }
+            }
+            await client.ack(after: mailboxCursor)
         }
     }
 
@@ -259,8 +373,19 @@ struct ChatView: View {
     private func mailboxPollingLoop() async {
         guard let client = OrbPlatformClient.configured() else { return }
         while !Task.isCancelled {
+            let generation = chatGeneration
             do {
                 let result = try await client.pollMessages(after: mailboxCursor, waitSeconds: 20)
+                if generation != chatGeneration {
+                    // La conversation a été vidée pendant le long-poll : on jette
+                    // les messages de l'ancienne génération et on acquitte.
+                    if result.cursor > mailboxCursor {
+                        mailboxCursor = result.cursor
+                        UserDefaults.standard.set(mailboxCursor, forKey: "orbMailboxCursor")
+                    }
+                    await client.ack(after: mailboxCursor)
+                    continue
+                }
                 if !result.messages.isEmpty {
                     let formatter = DateFormatter()
                     formatter.dateFormat = "HH:mm"
@@ -268,11 +393,13 @@ struct ChatView: View {
                     for message in result.messages where message.kind != "typing" && !message.text.isEmpty {
                         messages.append(ChatMessage(text: message.text, isUser: false, time: now))
                     }
-                    mailboxCursor = result.cursor
-                    UserDefaults.standard.set(mailboxCursor, forKey: "orbMailboxCursor")
+                    if result.cursor > mailboxCursor {
+                        mailboxCursor = result.cursor
+                        UserDefaults.standard.set(mailboxCursor, forKey: "orbMailboxCursor")
+                    }
                     isAgentTyping = false
-                    await client.ack(after: result.cursor)
-                } else if result.cursor != mailboxCursor {
+                    await client.ack(after: mailboxCursor)
+                } else if result.cursor > mailboxCursor {
                     mailboxCursor = result.cursor
                     UserDefaults.standard.set(mailboxCursor, forKey: "orbMailboxCursor")
                 }

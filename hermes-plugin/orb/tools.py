@@ -211,10 +211,11 @@ def _registrations() -> list[tuple[str, str, dict[str, Any], Callable[..., str]]
 def register_tools(ctx: Any) -> None:
     """Point d'entrée des outils plugin (provides_tools dans plugin.yaml)."""
     for name, description, schema, handler in _registrations():
+        tool_schema = {"name": name, **schema}
         ctx.register_tool(
             name=name,
             toolset="orb_planning",
-            schema=schema,
+            schema=tool_schema,
             handler=handler,
             description=description,
         )

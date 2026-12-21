@@ -16,6 +16,10 @@ public, sur l'IP WireGuard, ou via un tunnel sortant) :
 | `GET /orb/messages?after=<seq>&wait=20` | Long-poll : réponses de l'agent + résultats de cron mis en file |
 | `POST /orb/ack` | L'app accuse réception (nettoie la mailbox) |
 | `GET /orb/health` | Contrôle de connexion (auth Bearer requise) |
+| `GET /orb/planning` | Planning complet (événements, emploi du temps, tâches) + `revision` |
+| `PUT /orb/planning` | Remplace le planning (`baseRevision` pour le contrôle de conflit, `409` sinon) |
+| `GET /orb/vault` | Accès gérés par Orb relus depuis le vault Hermes local |
+| `PUT /orb/vault` | Réconcilie les accès Orb dans le vault Hermes local |
 
 Authentification : `Authorization: Bearer <ORB_TOKEN>` sur toutes les routes.
 
@@ -25,12 +29,18 @@ l'app est fermée apparaît dans Orb à la prochaine ouverture.
 
 ## Installation sur le VPS
 
-1. Copie le dossier dans le profil Hermes :
+1. Copie le dossier dans le profil Hermes (en mise à jour, préserve
+   `~/.hermes/plugins/orb/mailbox.json` et ne copie pas les `__pycache__`) :
 
 ```bash
-cp -R orb ~/.hermes/plugins/orb
+rsync -a --exclude '__pycache__' --exclude 'mailbox.json*' orb/ ~/.hermes/plugins/orb/
 hermes plugins enable orb
 ```
+
+`__init__.py` expose `register(ctx)` qui enregistre la plateforme Orb **et** les
+outils `orb_planning_*` (toolset `orb_planning`, déclarés dans `provides_tools`).
+Après la mise à jour : redémarre le gateway, puis vérifie `hermes tools` /
+`hermes plugins list` (le toolset `orb_planning` doit être disponible).
 
 2. Variables dans `~/.hermes/.env` (jeton généré **sur le VPS**, jamais partagé) :
 
@@ -77,7 +87,11 @@ Le plugin expose maintenant un planning local sur le VPS et des outils Hermes :
   `orb_planning_update_schedule_block`, `orb_planning_delete_schedule_block`,
   `orb_planning_set_week_schedule`, `orb_planning_add_task`,
   `orb_planning_update_task`, `orb_planning_delete_task`.
-- Orb récupère le planning au lancement et toutes les 15 s, et pousse ses suppressions/modifications.
+- Orb récupère le planning au lancement, au retour au premier plan et toutes les 15 s,
+  et pousse ses créations/modifications/suppressions (conflit de révision géré : la
+  version Hermes fait foi et est réappliquée dans l'app).
+- Fichier créé automatiquement au premier accès avec un planning d'exemple.
+- Chemin surchargeable via `ORB_PLANNING_PATH`.
 
 ## Vault synchronisé avec le vault Hermes local
 
@@ -89,7 +103,9 @@ chiffré de Hermes (`~/.hermes/vault`, `agent/vault_store.py`) via :
   sans jamais toucher aux autres entrées du vault Hermes ;
 - `GET /orb/vault` : relit les entrées gérées par Orb depuis le vault Hermes.
 
-Un champ « site web » optionnel dans Orb permet à Hermes de remplir le login sur le bon site.
+Un champ « site web » optionnel dans Orb permet à Hermes de remplir le login sur le bon site
+(sans site, un origin `https://<service>.orb.local` est généré). Mapping surchargeable via
+`ORB_VAULT_MAP_PATH`. Aucun secret n'est écrit dans le mapping ni journalisé.
 
 ## Notes
 

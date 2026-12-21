@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ContentView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage("orbTheme") private var orbTheme: String = LaunchOptions.themeInitial
 
     @State private var selectedTab = LaunchOptions.initialTab
@@ -28,5 +29,11 @@ struct ContentView: View {
         }
         .task { await planningStore.startSyncLoop() }
         .task { await vaultStore.startSyncLoop() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task { await planningStore.syncNow() }
+                Task { await vaultStore.syncNow() }
+            }
+        }
     }
 }

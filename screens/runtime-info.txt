@@ -1,4 +1,4 @@
 Runtime: iOS 26.5 iPhone 17 Pro 
-Device:     Orb Sim (0EBD31C1-62D8-4315-83F7-05BE5013B0A6) (Booted) 
+Device:     Orb Sim (FB42FDF8-589E-4365-BF2A-EF1E7EC15C95) (Booted) 
 Xcode 26.6
 Build version 17F113
