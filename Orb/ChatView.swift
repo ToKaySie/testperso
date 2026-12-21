@@ -122,12 +122,16 @@ struct ChatView: View {
         .allowsHitTesting(false)
     }
 
-    /// Profil flottant en overlay Liquid Glass : rond pour l'icône + capsule pour
-    /// le nom et le statut, et bouton « … » en verre à droite. Aucun fond
-    /// rectangulaire, la conversation reste visible derrière.
+    /// Profil flottant en overlay Liquid Glass : ligne avatar centré + bouton
+    /// « … » en verre à droite, puis capsule nom/statut. Aucun fond rectangulaire,
+    /// la conversation reste visible derrière.
     private var headerLayer: some View {
-        ZStack(alignment: .top) {
-            VStack(spacing: 6) {
+        VStack(spacing: 6) {
+            HStack(spacing: 0) {
+                Color.clear
+                    .frame(width: 36, height: 36)
+                    .accessibilityHidden(true)
+                Spacer(minLength: 0)
                 Button {
                     showProfile = true
                 } label: {
@@ -140,32 +144,7 @@ struct ChatView: View {
                 .buttonStyle(.plain)
                 .contentShape(Circle())
                 .accessibilityLabel("Profil de \(displayName)")
-
-                Button {
-                    showProfile = true
-                } label: {
-                    VStack(spacing: 1) {
-                        Text(displayName)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Color.orbText)
-                        Text(isAgentTyping ? "écrit…" : "en ligne")
-                            .font(.caption2)
-                            .foregroundStyle(Color.orbSecondaryText)
-                            .contentTransition(.opacity)
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 7)
-                    .glassEffect(.regular.interactive(), in: .capsule)
-                    .animation(.easeInOut(duration: 0.2), value: isAgentTyping)
-                }
-                .buttonStyle(.plain)
-                .contentShape(Capsule())
-                .accessibilityLabel("Profil de \(displayName)")
-            }
-            .padding(.top, 10)
-
-            HStack {
-                Spacer()
+                Spacer(minLength: 0)
                 OrbHeaderButton(systemName: "ellipsis") {
                     optionsOpenedAt = Date()
                     withAnimation(.snappy(duration: 0.2)) {
@@ -174,15 +153,37 @@ struct ChatView: View {
                 }
                 .accessibilityLabel("Options de la conversation")
             }
-            .padding(.top, 14)
-            .padding(.trailing, 18)
+            .padding(.horizontal, 18)
+
+            Button {
+                showProfile = true
+            } label: {
+                VStack(spacing: 1) {
+                    Text(displayName)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.orbText)
+                    Text(isAgentTyping ? "écrit…" : "en ligne")
+                        .font(.caption2)
+                        .foregroundStyle(Color.orbSecondaryText)
+                        .contentTransition(.opacity)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 7)
+                .glassEffect(.regular.interactive(), in: .capsule)
+                .animation(.easeInOut(duration: 0.2), value: isAgentTyping)
+            }
+            .buttonStyle(.plain)
+            .contentShape(Capsule())
+            .accessibilityLabel("Profil de \(displayName)")
         }
+        .padding(.top, 10)
         .frame(maxWidth: .infinity, alignment: .top)
+        .zIndex(1)
     }
 
     private var optionsOverlay: some View {
         ZStack(alignment: .topTrailing) {
-            Color.black.opacity(0.001)
+            Color.black.opacity(0.06)
                 .ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture {
