@@ -40,6 +40,17 @@ ou réinstalle-la par USB depuis le PC (`authlab install`).
 
 ## 4. Brancher ton Hermes (VPS) — mode « Adaptateur Orb »
 
+État au 21/12/2026 : **branché et testé sur le téléphone** — l'adaptateur est
+déployé sur le VPS, exposé en HTTPS public (DuckDNS + nginx + Let's Encrypt,
+renouvellement automatique), et un message envoyé depuis Orb reçoit bien une
+réponse du vrai Hermes via la mailbox.
+
+Mises à jour de l'app sans rien reconfigurer : le fichier local
+`C:\Users\Windows\Desktop\orb\.env` (ignoré par git, URL pré-remplie, jeton à
+remplir par toi) est injecté dans l'IPA par `scripts/install-orb.ps1` à chaque
+installation depuis le PC. Édite le `.env`, relance le script, lance l'app :
+URL, jeton (Keychain), transport, thème et profil sont réappliqués automatiquement.
+
 Détail complet : `docs/07-orb-backend-hermes.md`. En résumé :
 
 1. Sur le VPS (SSH) : copie le plugin `orb/hermes-plugin/orb/` dans
