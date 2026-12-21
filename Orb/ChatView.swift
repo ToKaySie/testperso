@@ -3,6 +3,7 @@ import UIKit
 import Combine
 import PhotosUI
 import UniformTypeIdentifiers
+import PDFKit
 
 /// Fichier en attente d'envoi (photo compressée ou document), affiché en pastille au-dessus du champ.
 struct PendingAttachment: Identifiable {
@@ -11,6 +12,12 @@ struct PendingAttachment: Identifiable {
     let mimeType: String
     let data: Data
     let preview: UIImage?
+
+    var kind: String {
+        if mimeType.hasPrefix("image/") { return "image" }
+        if mimeType == "application/pdf" { return "pdf" }
+        return "generic"
+    }
 }
 
 struct ChatView: View {
@@ -32,6 +39,7 @@ struct ChatView: View {
     @State private var photoSelection: [PhotosPickerItem] = []
     @State private var showPhotoPicker = false
     @State private var showDocumentPicker = false
+    @State private var pdfPreviews: [UUID: UIImage] = [:]
     @FocusState private var inputFocused: Bool
 
     private var displayName: String { agentName.isEmpty ? "Orb" : agentName }
@@ -308,13 +316,11 @@ struct ChatView: View {
                 .accessibilityLabel(isSelected ? "Désélectionner" : "Sélectionner")
             }
             if message.isUser { Spacer(minLength: 46) }
-            VStack(alignment: .leading, spacing: 4) {
-                if let attachmentName = message.attachmentName {
-                    Label(attachmentName, systemImage: "paperclip")
-                        .font(.caption2.weight(.semibold))
-                        .opacity(0.75)
+            VStack(alignment: .leading, spacing: 6) {
+                if message.attachmentName != nil {
+                    attachmentVisual(message)
                 }
-                if message.text != message.attachmentName {
+                if !message.text.isEmpty && message.text != message.attachmentName {
                     Text(message.text)
                 }
             }
@@ -336,6 +342,149 @@ struct ChatView: View {
             if !message.isUser && !selectionMode { Spacer(minLength: 46) }
         }
         .frame(maxWidth: .infinity)
+    }
+
+    // MARK: - Visuels de pièces jointes
+
+    @ViewBuilder
+    private func attachmentVisual(_ message: ChatMessage) -> some View {
+        switch message.attachmentKind {
+        case "image":
+            if let data = message.attachmentData, let image = UIImage(data: data) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 210, height: 150)
+                    .clipped()
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            } else {
+                genericAttachmentCard(message)
+            }
+        case "pdf":
+            pdfAttachmentCard(message)
+        default:
+            genericAttachmentCard(message)
+        }
+    }
+
+    private func pdfAttachmentCard(_ message: ChatMessage) -> some View {
+        let title = (message.attachmentName ?? "Document").split(separator: ".").first.map(String.init) ?? "Document"
+        return ZStack {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.white.opacity(0.96))
+            if let preview = pdfPreviews[message.id] {
+                Image(uiImage: preview)
+                    .resizable()
+                    .scaledToFit()
+            } else {
+                VStack(alignment: .leading, spacing: 5) {
+                    ForEach(0..<6, id: \.self) { _ in
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(Color.orbSecondaryText.opacity(0.35))
+                            .frame(height: 5)
+                    }
+                }
+                .padding(18)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            VStack(spacing: 4) {
+                Text("PDF")
+                    .font(.caption2.weight(.heavy))
+                    .foregroundStyle(Color.white)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(Color.red, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                Text(title)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(Color.orbText)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .rotationEffect(.degrees(-8))
+            .padding(.horizontal, 34)
+        }
+        .frame(width: 200, height: 283)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(Color.orbSeparator.opacity(0.6), lineWidth: 0.5)
+        )
+        .task(id: message.id) {
+            loadPDFPreview(message)
+        }
+    }
+
+    private func loadPDFPreview(_ message: ChatMessage) {
+        guard pdfPreviews[message.id] == nil,
+              let data = message.attachmentData,
+              let document = PDFDocument(data: data),
+              let page = document.page(at: 0) else { return }
+        let preview = page.thumbnail(of: CGSize(width: 400, height: 566), for: .mediaBox)
+        pdfPreviews[message.id] = preview
+    }
+
+    private func genericStyle(_ message: ChatMessage) -> (symbol: String, tint: Color, badge: String) {
+        let name = (message.attachmentName ?? "").lowercased()
+        let mime = message.attachmentMime ?? ""
+        let ext = name.split(separator: ".").last.map(String.init) ?? "fichier"
+        let badge = ext.uppercased()
+        if mime.hasPrefix("image/") || ["jpg", "jpeg", "png", "heic", "gif", "webp"].contains(ext) {
+            return ("photo.fill", Color.blue, badge)
+        }
+        if mime.contains("spreadsheet") || ["csv", "xls", "xlsx", "ods"].contains(ext) {
+            return ("tablecells.fill", Color.green, badge)
+        }
+        if mime.contains("zip") || ["zip", "tar", "gz", "ipa"].contains(ext) {
+            return ("archivebox.fill", Color.orange, badge)
+        }
+        if mime.hasPrefix("audio/") || ["mp3", "wav", "m4a", "aac", "flac"].contains(ext) {
+            return ("waveform", Color.purple, badge)
+        }
+        if mime.hasPrefix("video/") || ["mp4", "mov", "mkv", "webm"].contains(ext) {
+            return ("play.rectangle.fill", Color.pink, badge)
+        }
+        if mime.hasPrefix("text/") || ["txt", "md", "rtf"].contains(ext) {
+            return ("doc.text.fill", Color.gray, badge)
+        }
+        return ("doc.fill", Color.gray, badge)
+    }
+
+    private func genericAttachmentCard(_ message: ChatMessage) -> some View {
+        let style = genericStyle(message)
+        return ZStack {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Color.orbSurfaceElevated)
+            Image(systemName: style.symbol)
+                .font(.system(size: 84, weight: .regular))
+                .foregroundStyle(style.tint.opacity(0.18))
+                .offset(x: 62, y: 6)
+            HStack(spacing: 10) {
+                Image(systemName: style.symbol)
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(Color.white)
+                    .frame(width: 42, height: 42)
+                    .background(style.tint, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(style.badge)
+                        .font(.caption2.weight(.heavy))
+                        .foregroundStyle(style.tint)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(style.tint.opacity(0.16), in: Capsule())
+                    Text(message.attachmentName ?? "Fichier")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.orbText)
+                        .lineLimit(2)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(12)
+        }
+        .frame(width: 220, height: 118)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private func enterSelection(_ ids: Set<UUID>) {
@@ -552,7 +701,16 @@ struct ChatView: View {
             ? nil
             : (attachments.count == 1 ? attachments[0].filename : "\(attachments.count) pièces jointes")
         let displayText = text.isEmpty ? (attachmentLabel ?? "") : text
-        messages.append(ChatMessage(text: displayText, isUser: true, time: time, attachmentName: attachmentLabel))
+        let firstAttachment = attachments.first
+        messages.append(ChatMessage(
+            text: displayText,
+            isUser: true,
+            time: time,
+            attachmentName: attachmentLabel,
+            attachmentKind: firstAttachment?.kind,
+            attachmentMime: firstAttachment?.mimeType,
+            attachmentData: firstAttachment.flatMap { $0.kind == "generic" ? nil : $0.data }
+        ))
         draft = ""
         pendingAttachments = []
         photoSelection = []
@@ -639,6 +797,43 @@ struct ChatView: View {
         }
     }
 
+    /// Ajoute un message entrant (texte simple ou avec pièces jointes de l'agent).
+    private func appendIncoming(_ message: MailboxMessage, time: String) {
+        let attachments = message.attachments ?? []
+        guard !attachments.isEmpty else {
+            messages.append(ChatMessage(text: message.text, isUser: false, time: time))
+            return
+        }
+        for (index, attachment) in attachments.enumerated() {
+            let mime = attachment.mimeType ?? ""
+            let kind: String
+            if mime.hasPrefix("image/") {
+                kind = "image"
+            } else if mime == "application/pdf" {
+                kind = "pdf"
+            } else {
+                kind = "generic"
+            }
+            var data: Data?
+            if kind != "generic", let encoded = attachment.dataBase64, let decoded = Data(base64Encoded: encoded) {
+                data = decoded
+                if kind == "image", let image = UIImage(data: decoded), let jpeg = compressedJPEG(image) {
+                    data = jpeg
+                }
+            }
+            let text = index == 0 ? message.text : attachment.filename
+            messages.append(ChatMessage(
+                text: text,
+                isUser: false,
+                time: time,
+                attachmentName: attachment.filename,
+                attachmentKind: kind,
+                attachmentMime: mime.isEmpty ? nil : mime,
+                attachmentData: data
+            ))
+        }
+    }
+
     private func mailboxPollingLoop() async {
         guard let client = OrbPlatformClient.configured() else { return }
         while !Task.isCancelled {
@@ -660,8 +855,8 @@ struct ChatView: View {
                     let formatter = DateFormatter()
                     formatter.dateFormat = "HH:mm"
                     let now = formatter.string(from: Date())
-                    for message in result.messages where message.kind != "typing" && !message.text.isEmpty {
-                        messages.append(ChatMessage(text: message.text, isUser: false, time: now))
+                    for message in result.messages where message.kind != "typing" && (!message.text.isEmpty || !(message.attachments ?? []).isEmpty) {
+                        appendIncoming(message, time: now)
                     }
                     if result.cursor > mailboxCursor {
                         mailboxCursor = result.cursor

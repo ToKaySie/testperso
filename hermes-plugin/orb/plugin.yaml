@@ -1,8 +1,8 @@
 name: orb
 label: Orb
 kind: platform
-version: 1.3.0
-description: Adaptateur de plateforme Hermes pour l'application iPhone Orb (messagerie avec pièces jointes, cron jobs, planning synchronisé et vault local).
+version: 1.4.0
+description: Adaptateur de plateforme Hermes pour l'application iPhone Orb (messagerie avec pièces jointes entrantes et sortantes, modèles/providers, cron jobs, planning synchronisé et vault local).
 author: ToKaySie
 provides_tools:
   - orb_planning_get

@@ -12,6 +12,14 @@ struct AgentProfileView: View {
     @State private var hermesAPIKey = ""
     @State private var connectionStatus: String?
     @State private var isTestingConnection = false
+    @State private var orbProviders: [OrbProvider] = []
+    @State private var currentProviderLabel: String?
+    @State private var currentModelLabel: String?
+    @State private var selectedProviderID: String = ""
+    @State private var modelDraft: String = ""
+    @State private var modelsStatus: String?
+    @State private var isLoadingModels = false
+    @State private var isApplyingModel = false
 
     private let symbols: [(id: String, label: String)] = [
         ("sparkles", "Étincelles"),
@@ -28,6 +36,7 @@ struct AgentProfileView: View {
                 VStack(spacing: 18) {
                     preview
                     customizationCard
+                    modelsCard
                     connectionCard
                     note
                 }
@@ -47,6 +56,7 @@ struct AgentProfileView: View {
                 if hermesAPIKey.isEmpty {
                     hermesAPIKey = KeychainStore.read() ?? ""
                 }
+                await loadModels()
             }
         }
     }
@@ -105,6 +115,175 @@ struct AgentProfileView: View {
             RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .strokeBorder(Color.orbSeparator, lineWidth: 0.5)
         )
+    }
+
+    private var selectedProvider: OrbProvider? {
+        orbProviders.first { $0.id == selectedProviderID }
+    }
+
+    private var modelsCard: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 8) {
+                Image(systemName: "cpu.fill")
+                    .font(.headline)
+                Text("Modèles")
+                    .font(.headline)
+            }
+
+            if let currentProviderLabel, let currentModelLabel {
+                Text("Actuel : \(currentProviderLabel) · \(currentModelLabel)")
+                    .font(.subheadline.weight(.semibold))
+            }
+
+            if orbProviders.isEmpty {
+                Text(modelsStatus ?? "Aucun provider récupéré pour le moment.")
+                    .font(.footnote)
+                    .foregroundStyle(Color.orbSecondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Provider")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.orbSecondaryText)
+                        .textCase(.uppercase)
+                    Picker("Provider", selection: $selectedProviderID) {
+                        ForEach(orbProviders) { provider in
+                            Text(provider.current ? "\(provider.label) ✓" : provider.label)
+                                .tag(provider.id)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .onChange(of: selectedProviderID) { _, _ in
+                        if let provider = selectedProvider {
+                            modelDraft = provider.models.first ?? modelDraft
+                        }
+                    }
+                }
+
+                if let provider = selectedProvider, !provider.models.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Modèle")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Color.orbSecondaryText)
+                            .textCase(.uppercase)
+                        Picker("Modèle", selection: $modelDraft) {
+                            ForEach(provider.models + (provider.models.contains(modelDraft) || modelDraft.isEmpty ? [] : [modelDraft]), id: \.self) { model in
+                                Text(model).tag(model)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                    }
+                }
+
+                field(label: "Nom du modèle") {
+                    TextField("Ex. claude-sonnet-4-5", text: $modelDraft)
+                        .textFieldStyle(.plain)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                }
+            }
+
+            Button {
+                Task { await applyModel() }
+            } label: {
+                HStack(spacing: 8) {
+                    if isApplyingModel {
+                        ProgressView()
+                    } else {
+                        Image(systemName: "bolt.horizontal.circle.fill")
+                    }
+                    Text(isApplyingModel ? "Application…" : "Appliquer le modèle")
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 11)
+            }
+            .buttonStyle(.glass)
+            .disabled(isApplyingModel || selectedProviderID.isEmpty || modelDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+            HStack(spacing: 8) {
+                Button("Actualiser la liste") {
+                    Task { await loadModels() }
+                }
+                .font(.caption.weight(.semibold))
+                .disabled(isLoadingModels)
+                if isLoadingModels {
+                    ProgressView()
+                        .controlSize(.small)
+                }
+            }
+
+            if let modelsStatus, !orbProviders.isEmpty {
+                Text(modelsStatus)
+                    .font(.footnote)
+                    .foregroundStyle(Color.orbSecondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Text("Le modèle s'applique au gateway Hermes : après l'application, redémarre le gateway sur le VPS (ou attends son redémarrage) pour qu'il prenne effet partout.")
+                .font(.caption)
+                .foregroundStyle(Color.orbSecondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(16)
+        .background(Color.orbSurface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(Color.orbSeparator, lineWidth: 0.5)
+        )
+    }
+
+    private func loadModels() async {
+        guard let client = OrbPlatformClient.configured() else {
+            modelsStatus = "Configure d'abord la connexion Hermes (transport Adaptateur Orb ci-dessous) pour lister les modèles."
+            return
+        }
+        isLoadingModels = true
+        defer { isLoadingModels = false }
+        do {
+            let response = try await client.getModels()
+            orbProviders = response.providers
+            currentProviderLabel = response.current?.provider
+            currentModelLabel = response.current?.model
+            if let current = response.current?.provider, response.providers.contains(where: { $0.id == current }) {
+                selectedProviderID = current
+            } else if selectedProviderID.isEmpty {
+                selectedProviderID = response.providers.first?.id ?? ""
+            }
+            if let model = response.current?.model, !model.isEmpty {
+                modelDraft = model
+            } else if let provider = selectedProvider, let first = provider.models.first {
+                modelDraft = first
+            }
+            modelsStatus = response.providers.isEmpty
+                ? "Aucun provider détecté côté Hermes pour le moment."
+                : nil
+        } catch HermesError.badStatus(404) {
+            modelsStatus = "Modèles indisponibles : mets à jour le plugin orb sur le VPS (v1.4.0), puis actualise."
+        } catch {
+            modelsStatus = "Impossible de récupérer les modèles : \(error.localizedDescription)"
+        }
+    }
+
+    private func applyModel() async {
+        guard let client = OrbPlatformClient.configured() else {
+            modelsStatus = "Configure d'abord la connexion Hermes (transport Adaptateur Orb ci-dessous)."
+            return
+        }
+        let provider = selectedProviderID.trimmingCharacters(in: .whitespacesAndNewlines)
+        let model = modelDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !provider.isEmpty, !model.isEmpty else {
+            modelsStatus = "Choisis un provider et un nom de modèle."
+            return
+        }
+        isApplyingModel = true
+        defer { isApplyingModel = false }
+        do {
+            let result = try await client.putModel(provider: provider, model: model)
+            await loadModels()
+            modelsStatus = result.note ?? "Modèle appliqué : \(provider) · \(model)"
+        } catch {
+            modelsStatus = "Échec : \(error.localizedDescription)"
+        }
     }
 
     private var connectionCard: some View {

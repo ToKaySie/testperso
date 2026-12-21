@@ -39,10 +39,14 @@ from gateway.platforms.base import BasePlatformAdapter, SendResult
 from gateway.platforms.event import MessageEvent, MessageType
 
 try:
+    from .hermes_models import list_models as _list_models
+    from .hermes_models import set_model as _set_model
     from .planning_store import default_planning_store
     from .vault_bridge import list_entries as vault_list_entries
     from .vault_bridge import sync_entries as vault_sync_entries
 except ImportError:  # chargé comme fichier simple dans les tests
+    from hermes_models import list_models as _list_models
+    from hermes_models import set_model as _set_model
     from planning_store import default_planning_store
     from vault_bridge import list_entries as vault_list_entries
     from vault_bridge import sync_entries as vault_sync_entries
@@ -104,7 +108,14 @@ class MailboxStore:
         tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
         tmp.replace(self.path)
 
-    def append(self, chat_id: str, text: str, kind: str = "text", reply_to: str | None = None) -> dict[str, Any]:
+    def append(
+        self,
+        chat_id: str,
+        text: str,
+        kind: str = "text",
+        reply_to: str | None = None,
+        attachments: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
         with _FileLock(self.path):
             data = self._read_unlocked()
             seq = int(data.get("next_seq", 1))
@@ -117,6 +128,8 @@ class MailboxStore:
                 "reply_to": reply_to,
                 "created_at": time.time(),
             }
+            if attachments:
+                item["attachments"] = attachments
             messages = list(data["messages"]) + [item]
             data["messages"] = messages[-_MAX_QUEUED:]
             data["next_seq"] = seq + 1
@@ -245,6 +258,82 @@ def _make_media_file(path: Path, filename: str, mime: str):
         return None
 
 
+def _outgoing_attachment_payload(path: Path) -> dict[str, Any] | None:
+    import mimetypes
+
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return None
+    if not data or len(data) > _MAX_ATTACHMENT_BYTES:
+        return None
+    mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+    return {
+        "filename": path.name,
+        "mime_type": mime,
+        "data_base64": base64.b64encode(data).decode("ascii"),
+    }
+
+
+def _collect_outgoing_attachments(
+    content: str, metadata: Any
+) -> tuple[str, list[dict[str, Any]]]:
+    """Extrait les fichiers à joindre au message sortant vers l'app.
+
+    - Chemins absolus mentionnés dans le texte et situés dans le dossier des
+      pièces jointes Orb (retirés du texte livré, remplacés par le visuel app).
+    - Fichiers présents dans metadata (media_files/attachments du gateway).
+    """
+    attachments: list[dict[str, Any]] = []
+    clean = content
+    base = _attachments_dir().resolve()
+
+    def _under_attachments_dir(candidate: Path) -> bool:
+        try:
+            return candidate.resolve().is_relative_to(base)
+        except Exception:
+            return False
+
+    for token in re.findall(r"[A-Za-z]:\\[^\s\"'<>)\]]+|/[^\s\"'<>)\]]+", content):
+        path = Path(token).expanduser()
+        if not _under_attachments_dir(path) or not path.is_file():
+            continue
+        payload = _outgoing_attachment_payload(path)
+        if payload is None:
+            continue
+        attachments.append(payload)
+        clean = clean.replace(token, "").strip()
+
+    meta_items: list[Any] = []
+    if isinstance(metadata, dict):
+        for key in ("media_files", "attachments", "media", "files"):
+            value = metadata.get(key)
+            if isinstance(value, list):
+                meta_items.extend(value)
+            elif value is not None:
+                meta_items.append(value)
+    for item in meta_items:
+        raw_path: Any = None
+        if isinstance(item, (str, os.PathLike)):
+            raw_path = item
+        elif isinstance(item, dict):
+            raw_path = item.get("path") or item.get("file_path") or item.get("filepath")
+        elif hasattr(item, "path"):
+            raw_path = getattr(item, "path")
+        if raw_path is None:
+            continue
+        path = Path(str(raw_path)).expanduser()
+        if not path.is_file():
+            continue
+        payload = _outgoing_attachment_payload(path)
+        if payload is not None and payload not in attachments:
+            attachments.append(payload)
+
+    # Nettoie les lignes devenues vides après retrait des chemins.
+    clean = re.sub(r"\n{3,}", "\n\n", clean).strip()
+    return clean, attachments[:_MAX_ATTACHMENTS]
+
+
 def _attach_media_files(event_kwargs: dict[str, Any], saved: list[tuple[Path, str, str]]) -> None:
     """Ajoute media_files/attachments à l'événement si MessageEvent les supporte."""
     import dataclasses
@@ -332,6 +421,8 @@ class OrbAdapter(BasePlatformAdapter):
         app.router.add_put("/orb/planning", self._handle_put_planning)
         app.router.add_get("/orb/vault", self._handle_get_vault)
         app.router.add_put("/orb/vault", self._handle_put_vault)
+        app.router.add_get("/orb/models", self._handle_get_models)
+        app.router.add_put("/orb/model", self._handle_put_model)
 
         self._runner = web.AppRunner(app)
         await self._runner.setup()
@@ -354,7 +445,14 @@ class OrbAdapter(BasePlatformAdapter):
     async def send(self, chat_id, content, reply_to=None, metadata=None):
         if content is None or str(content).strip() == "":
             return SendResult(success=False, message_id=None, error="empty message")
-        item = self.store.append(str(chat_id), str(content), kind="text", reply_to=str(reply_to) if reply_to else None)
+        clean_text, attachments = _collect_outgoing_attachments(str(content), metadata)
+        item = self.store.append(
+            str(chat_id),
+            clean_text,
+            kind="text",
+            reply_to=str(reply_to) if reply_to else None,
+            attachments=attachments or None,
+        )
         return SendResult(success=True, message_id=str(item["seq"]))
 
     async def get_chat_info(self, chat_id):
@@ -541,6 +639,37 @@ class OrbAdapter(BasePlatformAdapter):
             return web.json_response({"error": "synchronisation vault impossible"}, status=500)
         return web.json_response(result)
 
+    # -- modèles / providers ---------------------------------------------------
+
+    async def _handle_get_models(self, request):
+        from aiohttp import web
+
+        err = self._check_auth(request)
+        if err is not None:
+            return err
+        try:
+            return web.json_response(_list_models())
+        except Exception:
+            return web.json_response({"error": "modèles indisponibles"}, status=503)
+
+    async def _handle_put_model(self, request):
+        from aiohttp import web
+
+        err = self._check_auth(request)
+        if err is not None:
+            return err
+        try:
+            body = await request.json()
+        except Exception:
+            return web.json_response({"error": "invalid json"}, status=400)
+        try:
+            result = _set_model(body.get("provider"), body.get("model"))
+        except ValueError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+        except Exception:
+            return web.json_response({"error": "application du modèle impossible"}, status=500)
+        return web.json_response(result)
+
 
 def register(ctx):
     """Point d'entrée du plugin plateforme Orb."""
@@ -560,7 +689,11 @@ def register(ctx):
         platform_hint=(
             "Tu réponds dans Orb, l'application iPhone personnelle de Nathan : "
             "messagerie minimaliste style iMessage, en français, claire et concise. "
-            "Les résultats de cron livrés ici sont pour lui."
+            "Les résultats de cron livrés ici sont pour lui. "
+            "Pour lui envoyer un fichier visible dans la conversation, dépose-le dans "
+            "~/.hermes/orb/attachments/ et mentionne son chemin absolu dans ta réponse : "
+            "il sera joint automatiquement à ton message. "
+            "Les modèles/providers visibles dans son profil viennent de GET /orb/models."
         ),
         emoji="✨",
     )

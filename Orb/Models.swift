@@ -7,13 +7,21 @@ struct ChatMessage: Identifiable, Equatable, Codable {
     let time: String
     /// Nom du fichier joint (affiché dans la bulle), nil pour un message texte simple.
     var attachmentName: String? = nil
+    /// Catégorie du visuel : "image", "pdf" ou "generic".
+    var attachmentKind: String? = nil
+    var attachmentMime: String? = nil
+    /// Données à afficher (image compressée ou PDF), nil pour un visuel générique.
+    var attachmentData: Data? = nil
 
-    init(id: UUID = UUID(), text: String, isUser: Bool, time: String, attachmentName: String? = nil) {
+    init(id: UUID = UUID(), text: String, isUser: Bool, time: String, attachmentName: String? = nil, attachmentKind: String? = nil, attachmentMime: String? = nil, attachmentData: Data? = nil) {
         self.id = id
         self.text = text
         self.isUser = isUser
         self.time = time
         self.attachmentName = attachmentName
+        self.attachmentKind = attachmentKind
+        self.attachmentMime = attachmentMime
+        self.attachmentData = attachmentData
     }
 
     static let samples: [ChatMessage] = [

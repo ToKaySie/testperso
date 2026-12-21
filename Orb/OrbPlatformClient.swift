@@ -33,8 +33,47 @@ struct MailboxMessage: Decodable, Identifiable, Sendable {
     let seq: Int
     let text: String
     let kind: String?
+    let attachments: [MailboxAttachment]?
 
     var id: Int { seq }
+}
+
+/// Fichier joint envoyé par l'agent (base64), à afficher dans la conversation.
+struct MailboxAttachment: Decodable, Sendable {
+    let filename: String
+    let mimeType: String?
+    let dataBase64: String?
+
+    enum CodingKeys: String, CodingKey {
+        case filename
+        case mimeType = "mime_type"
+        case dataBase64 = "data_base64"
+    }
+}
+
+struct OrbCurrentModel: Decodable {
+    let provider: String?
+    let model: String?
+}
+
+struct OrbProvider: Decodable, Identifiable {
+    let id: String
+    let label: String
+    let models: [String]
+    let current: Bool
+}
+
+struct OrbModelsResponse: Decodable {
+    let current: OrbCurrentModel?
+    let providers: [OrbProvider]
+}
+
+struct OrbModelResult: Decodable {
+    let ok: Bool
+    let provider: String?
+    let model: String?
+    let requiresRestart: Bool?
+    let note: String?
 }
 
 enum OrbPlanningSyncError: LocalizedError {
@@ -111,6 +150,30 @@ extension OrbPlatformClient {
         }
         guard http.statusCode == 200 else { throw HermesError.badStatus(http.statusCode) }
         return try JSONDecoder().decode(PlanningSnapshot.self, from: data)
+    }
+
+    func getModels() async throws -> OrbModelsResponse {
+        let request = authorizedRequest("orb/models")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw HermesError.invalidBaseURL }
+        if http.statusCode == 401 || http.statusCode == 403 { throw HermesError.unauthorized }
+        guard http.statusCode == 200 else { throw HermesError.badStatus(http.statusCode) }
+        return try JSONDecoder().decode(OrbModelsResponse.self, from: data)
+    }
+
+    func putModel(provider: String, model: String) async throws -> OrbModelResult {
+        var request = authorizedRequest("orb/model", method: "PUT")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        struct Body: Encodable {
+            let provider: String
+            let model: String
+        }
+        request.httpBody = try JSONEncoder().encode(Body(provider: provider, model: model))
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw HermesError.invalidBaseURL }
+        if http.statusCode == 401 || http.statusCode == 403 { throw HermesError.unauthorized }
+        guard http.statusCode == 200 else { throw HermesError.badStatus(http.statusCode) }
+        return try JSONDecoder().decode(OrbModelResult.self, from: data)
     }
 
     func getVault() async throws -> [VaultEntry] {
