@@ -31,11 +31,11 @@ struct ChatView: View {
                         if isAgentTyping {
                             typingRow.id("typing")
                         }
-                        Color.clear.frame(height: 1).id("bottom")
+                        Color.clear.frame(height: 88).id("bottom")
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 112)
-                    .padding(.bottom, 96)
+                    .padding(.bottom, 8)
                 }
                 .scrollDismissesKeyboard(.interactively)
                 .onAppear {
