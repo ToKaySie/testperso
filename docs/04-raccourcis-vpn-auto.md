@@ -92,6 +92,7 @@ L'automatisation tourne ensuite toute seule, sans intervention, et coupe le VPN 
 | Symptôme | Cause / solution |
 |---|---|
 | « Impossible d'ouvrir le raccourci Refresh PersoStore » | Le raccourci n'existe pas (ou nom différent) : le créer avec le nom exact ci-dessus. |
+| Installation via URL/Files dans PersoStore qui s'arrête sans erreur visible | Log PersoStore : `noConnection(reason: "No wifi interface satisfied")` — l'installateur exige une **interface Wi-Fi associée** (pas seulement le tunnel VPN) : connecter l'iPhone à un réseau Wi-Fi (ex. Livebox) et activer le tunnel SideStore, puis relancer l'installation. |
 | Le raccourci échoue à « Refresh All Apps » | Session Apple expirée / 2FA demandée / rate-limit 503. Ouvrir PersoStore et appuyer sur le bouton après une pause ; reconnecter l'Apple ID si demandé. |
 | Le raccourci échoue à « Refresh All Apps » avec `ProfileInstall:` | Corrigé dans le build `0d9c6cd` (re-amorçage du handshake WireGuard/EMProxy quand l'app est réveillée en arrière-plan). Mettre à jour PersoStore si l'erreur réapparaît. |
 | L'alerte « All apps have been refreshed. » reste affichée et le VPN ne se coupe pas | Désactiver **Afficher lors de l'exécution** sur l'action *Refresh All Apps* (chevron bleu **>**). |
