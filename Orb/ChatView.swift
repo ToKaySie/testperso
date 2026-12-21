@@ -66,7 +66,11 @@ struct ChatView: View {
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(Color.orbText)
                         .frame(width: 36, height: 36)
-                        .glassEffect(.regular, in: .circle)
+                        .background {
+                            Circle()
+                                .glassEffect(.regular, in: .circle)
+                                .allowsHitTesting(false)
+                        }
                 }
                 .accessibilityLabel("Options de la conversation")
                 .padding(.top, 14)
@@ -98,7 +102,11 @@ struct ChatView: View {
                     .font(.system(size: 24, weight: .semibold))
                     .foregroundStyle(Color.orbText)
                     .frame(width: 46, height: 46)
-                    .glassEffect(.regular.interactive(), in: .circle)
+                    .background {
+                        Circle()
+                            .glassEffect(.regular, in: .circle)
+                            .allowsHitTesting(false)
+                    }
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Profil de \(agentName.isEmpty ? "Orb" : agentName)")
@@ -119,7 +127,11 @@ struct ChatView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 7)
-                .glassEffect(.regular.interactive(), in: .capsule)
+                .background {
+                    Capsule()
+                        .glassEffect(.regular, in: .capsule)
+                        .allowsHitTesting(false)
+                }
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Profil de \(agentName.isEmpty ? "Orb" : agentName)")
@@ -172,7 +184,11 @@ struct ChatView: View {
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(Color.orbText)
                     .frame(width: 40, height: 40)
-                    .glassEffect(.regular.interactive(), in: .circle)
+                    .background {
+                        Circle()
+                            .glassEffect(.regular, in: .circle)
+                            .allowsHitTesting(false)
+                    }
             }
             .buttonStyle(.plain)
             .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)

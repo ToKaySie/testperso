@@ -84,7 +84,11 @@ struct OrbHeaderButton: View {
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Color.orbText)
                 .frame(width: 36, height: 36)
-                .glassEffect(.regular.interactive(), in: .circle)
+                .background {
+                    Circle()
+                        .glassEffect(.regular, in: .circle)
+                        .allowsHitTesting(false)
+                }
         }
         .buttonStyle(.plain)
     }
