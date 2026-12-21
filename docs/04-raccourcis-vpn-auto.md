@@ -10,12 +10,19 @@ Principe : l'app **Raccourcis** d'iOS possède depuis iOS 16.4 l'action native *
 **« Refresh All Apps »** (intent `RefreshAllAppsIntent`). On enchaîne donc :
 
 ```text
+Ouvrir l'app PersoStore
 Définir VPN (SideStore) → Connecter
 Attendre 45 s
 Refresh All Apps (PersoStore)
 Attendre 2 s
 Définir VPN (SideStore) → Déconnecter
 ```
+
+> L'étape *Ouvrir PersoStore* d'abord initialise l'endpoint du tunnel
+> (`DeviceEndpointNotInitialized` sinon en automatisation verrouillée).
+> En exécution manuelle au premier plan, *Refresh All Apps* affiche alors
+> l'alerte « All apps have been refreshed » : toucher **OK** pour laisser
+> le raccourci se terminer (déconnexion VPN).
 
 Le VPN n'est actif que pendant ~20–40 s.
 
@@ -33,6 +40,7 @@ Dans l'app **Raccourcis** → onglet **Raccourcis** → **+** :
 
 1. Renomme le raccourci en **`Refresh PersoStore`**.
 2. Ajoute les actions dans l'ordre :
+   - **Ouvrir l'app** → **PersoStore** (initialise l'endpoint du tunnel) ;
    - **Définir VPN** → champ *VPN* : **SideStore** → *Opération* : **Connecter** ;
    - **Attendre** : **45** secondes (5 s suffisent iPhone éveillé, mais pas après
      une nuit verrouillée : le tunnel met plus longtemps à monter) ;
@@ -89,7 +97,7 @@ L'automatisation tourne ensuite toute seule, sans intervention, et coupe le VPN 
 | L'alerte « All apps have been refreshed. » reste affichée et le VPN ne se coupe pas | Désactiver **Afficher lors de l'exécution** sur l'action *Refresh All Apps* (chevron bleu **>**). |
 | Le VPN reste connecté après l'automatisation | L'action *Déconnecter* n'a pas été atteinte (erreur avant, ou alerte bloquante). Couper le tunnel dans WireGuard ou via *Réglages > VPN*. |
 | « No utun interface detected — LocalDevVPN is not connected » à 03:30 | Le tunnel WireGuard n'était pas encore monté quand *Refresh All Apps* a démarré (5 s trop courtes, iPhone verrouillé). Passer l'attente après *Connecter* à **45 secondes** (corrigé dans le raccourci le 21/12/2026). LocalDevVPN n'apparaît pas dans le sélecteur *Définir VPN* : rien à ajouter de ce côté. |
-| « DeviceEndpointNotInitialized … tunnel peer IP is not yet reachable » | Interface tunnel montée mais endpoint PersoStore pas encore joignable (premier palier : 15 s ne suffisait pas en verrouillé). Même correctif : attente portée à 45 s. Si l'erreur persiste en verrouillé alors que le run manuel marche, l'endpoint a besoin du premier plan : rafraîchir manuellement de temps en temps, ou avancer l'automatisation à une heure où l'iPhone est utilisé. |
+| « DeviceEndpointNotInitialized … tunnel peer IP is not yet reachable » | Interface tunnel montée mais endpoint PersoStore pas encore joignable (15 s, puis 45 s d'attente ne suffisaient pas en verrouillé : l'app PersoStore doit démarrer pour initialiser son endpoint). Correctif du 21/12/2026 : 1ʳᵉ action **Ouvrir l'app PersoStore**, puis attente 45 s. Vérifié en *Play* (Bibliothèque) : PersoStore s'ouvre, refresh OK (expiration repoussée) ; l'alerte « All apps have been refreshed » attend un **OK** en mode manuel. Reste à confirmer au run de 03:30. |
 | Proton VPN actif à l'heure de l'automatisation | « Connecter SideStore » remplace Proton VPN, puis « Déconnecter » laisse sans VPN. Choisir une heure sans Proton VPN actif. |
 | L'automatisation ne tourne pas iPhone verrouillé | Vérifier *Exécuter immédiatement* ; tester avec un créneau à +2 min. Si l'intent dépasse 27 s, iOS peut demander le premier plan : garder l'heure où l'iPhone est en charge et déverrouillé si possible. |
 | « Délai dépassé » dans l'app | Le pipeline n'a pas répondu en 180 s (souvent Apple 503). Attendre 10–30 min avant de réessayer. |
