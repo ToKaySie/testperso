@@ -314,7 +314,9 @@ struct ChatView: View {
                         .font(.caption2.weight(.semibold))
                         .opacity(0.75)
                 }
-                Text(message.text)
+                if message.text != message.attachmentName {
+                    Text(message.text)
+                }
             }
             .font(.body)
             .foregroundStyle(message.isUser ? Color.orbBubbleUserText : Color.orbText)
