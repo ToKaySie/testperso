@@ -13,68 +13,68 @@ struct ChatView: View {
     @FocusState private var inputFocused: Bool
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(spacing: 10) {
-                        ForEach(messages) { message in
-                            messageRow(message).id(message.id)
-                        }
-                        if isAgentTyping {
-                            typingRow.id("typing")
-                        }
-                        Color.clear.frame(height: 1).id("bottom")
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 10) {
+                    ForEach(messages) { message in
+                        messageRow(message).id(message.id)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 112)
-                    .padding(.bottom, 92)
-                }
-                .scrollDismissesKeyboard(.interactively)
-                .onAppear {
-                    if !LaunchOptions.topInitial {
-                        proxy.scrollTo("bottom", anchor: .bottom)
+                    if isAgentTyping {
+                        typingRow.id("typing")
                     }
+                    Color.clear.frame(height: 1).id("bottom")
                 }
-                .onChange(of: messages.count) { _, _ in
+                .padding(.horizontal, 16)
+                .padding(.top, 112)
+                .padding(.bottom, 92)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .onAppear {
+                if !LaunchOptions.topInitial {
+                    proxy.scrollTo("bottom", anchor: .bottom)
+                }
+            }
+            .onChange(of: messages.count) { _, _ in
+                withAnimation(.easeOut(duration: 0.2)) {
+                    proxy.scrollTo("bottom", anchor: .bottom)
+                }
+            }
+            .onChange(of: isAgentTyping) { _, typing in
+                if typing {
                     withAnimation(.easeOut(duration: 0.2)) {
-                        proxy.scrollTo("bottom", anchor: .bottom)
-                    }
-                }
-                .onChange(of: isAgentTyping) { _, typing in
-                    if typing {
-                        withAnimation(.easeOut(duration: 0.2)) {
-                            proxy.scrollTo("typing", anchor: .bottom)
-                        }
+                        proxy.scrollTo("typing", anchor: .bottom)
                     }
                 }
             }
-
-            headerOverlay
-
-            Menu {
-                Button(role: .destructive) {
-                    clearChat()
-                } label: {
-                    Label("Vider la conversation", systemImage: "trash")
-                }
-                Button {
-                    showSettings = true
-                } label: {
-                    Label("Réglages", systemImage: "gearshape")
-                }
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Color.orbText)
-                    .frame(width: 36, height: 36)
-                    .glassEffect(.regular, in: .circle)
+            .overlay(alignment: .top) {
+                headerOverlay
             }
-            .accessibilityLabel("Options de la conversation")
-            .padding(.top, 14)
-            .padding(.trailing, 18)
-        }
-        .overlay(alignment: .bottom) {
-            inputBar
+            .overlay(alignment: .topTrailing) {
+                Menu {
+                    Button(role: .destructive) {
+                        clearChat()
+                    } label: {
+                        Label("Vider la conversation", systemImage: "trash")
+                    }
+                    Button {
+                        showSettings = true
+                    } label: {
+                        Label("Réglages", systemImage: "gearshape")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Color.orbText)
+                        .frame(width: 36, height: 36)
+                        .glassEffect(.regular, in: .circle)
+                }
+                .accessibilityLabel("Options de la conversation")
+                .padding(.top, 14)
+                .padding(.trailing, 18)
+            }
+            .overlay(alignment: .bottom) {
+                inputBar
+            }
         }
         .background(Color.orbBackground.ignoresSafeArea())
         .task { await mailboxPollingLoop() }
@@ -165,8 +165,7 @@ struct ChatView: View {
                 .padding(.vertical, 11)
                 .background {
                     Capsule()
-                        .glassEffect(.regular, in: .capsule)
-                        .allowsHitTesting(false)
+                        .fill(.ultraThinMaterial)
                 }
             Button(action: send) {
                 Image(systemName: "arrow.up")
