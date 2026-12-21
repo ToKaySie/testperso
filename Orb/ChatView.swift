@@ -982,8 +982,7 @@ struct ChatView: View {
 struct ImageViewer: View {
     @Environment(\.dismiss) private var dismiss
     let image: UIImage
-    @State private var scale: CGFloat = 1
-    @State private var lastScale: CGFloat = 1
+    @State private var zoomed = false
 
     var body: some View {
         ZStack {
@@ -991,14 +990,9 @@ struct ImageViewer: View {
             Image(uiImage: image)
                 .resizable()
                 .scaledToFit()
-                .scaleEffect(scale)
-                .gesture(
-                    MagnifyGesture()
-                        .onChanged { value in
-                            scale = min(max(lastScale * value.magnification, 1), 5)
-                        }
-                        .onEnded { _ in lastScale = scale }
-                )
+                .scaleEffect(zoomed ? 2.5 : 1)
+                .animation(.snappy(duration: 0.25), value: zoomed)
+                .onTapGesture(count: 2) { zoomed.toggle() }
                 .onTapGesture { dismiss() }
             VStack {
                 Spacer()

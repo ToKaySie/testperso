@@ -167,7 +167,7 @@ struct AgentProfileView: View {
                             .foregroundStyle(Color.orbSecondaryText)
                             .textCase(.uppercase)
                         Picker("Modèle", selection: $modelDraft) {
-                            ForEach(provider.models + (provider.models.contains(modelDraft) || modelDraft.isEmpty ? [] : [modelDraft]), id: \.self) { model in
+                            ForEach(pickerModels(for: provider), id: \.self) { model in
                                 Text(model).tag(model)
                             }
                         }
@@ -232,6 +232,13 @@ struct AgentProfileView: View {
         )
     }
 
+    private func pickerModels(for provider: OrbProvider) -> [String] {
+        if provider.models.contains(modelDraft) || modelDraft.isEmpty {
+            return provider.models
+        }
+        return provider.models + [modelDraft]
+    }
+
     private func loadModels() async {
         guard let client = OrbPlatformClient.configured() else {
             modelsStatus = "Configure d'abord la connexion Hermes (transport Adaptateur Orb ci-dessous) pour lister les modèles."
@@ -257,10 +264,12 @@ struct AgentProfileView: View {
             modelsStatus = response.providers.isEmpty
                 ? "Aucun provider détecté côté Hermes pour le moment."
                 : nil
-        } catch HermesError.badStatus(404) {
-            modelsStatus = "Modèles indisponibles : mets à jour le plugin orb sur le VPS (v1.4.0), puis actualise."
         } catch {
-            modelsStatus = "Impossible de récupérer les modèles : \(error.localizedDescription)"
+            if let hermesError = error as? HermesError, case .badStatus(404) = hermesError {
+                modelsStatus = "Modèles indisponibles : mets à jour le plugin orb sur le VPS (v1.4.0), puis actualise."
+            } else {
+                modelsStatus = "Impossible de récupérer les modèles : \(error.localizedDescription)"
+            }
         }
     }
 
