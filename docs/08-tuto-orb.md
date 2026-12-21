@@ -11,6 +11,8 @@ ou réinstalle-la par USB depuis le PC (`authlab install`).
 - Le profil de l'agent flotte au-dessus de la conversation en overlay Liquid Glass
   (rond pour l'icône, capsule pour le nom et « en ligne ») : aucun fond de barre,
   les messages défilent dessous et restent visibles autour du profil.
+- La barre d'envoi flotte de la même façon en bas : champ capsule et bouton
+  rond en Liquid Glass, aucun bandeau derrière — les messages passent dessous.
 - Écris dans « Message à Orb… » puis bouton ↑ : la bulle de frappe animée
   apparaît pendant la réponse.
 - **Sans connexion configurée, Orb est en mode démo** (réponses simulées locales).
