@@ -27,10 +27,18 @@ struct ContentView: View {
                 orbTheme = forcedTheme
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: OrbNotifications.openMessages)) { _ in
+            selectedTab = 0
+        }
         .task { await planningStore.startSyncLoop() }
         .task { await vaultStore.startSyncLoop() }
         .onChange(of: scenePhase) { _, phase in
+            if phase == .background {
+                OrbNotifications.scheduleRefresh()
+                OrbNotifications.shared.watchAfterLeaving()
+            }
             if phase == .active {
+                OrbNotifications.shared.becameActive()
                 Task { await planningStore.syncNow() }
                 Task { await vaultStore.syncNow() }
             }

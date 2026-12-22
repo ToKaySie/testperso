@@ -928,6 +928,9 @@ struct ChatView: View {
                     continue
                 }
                 if !result.messages.isEmpty {
+                    if UIApplication.shared.applicationState == .background {
+                        OrbNotifications.notify(result.messages)
+                    }
                     let formatter = DateFormatter()
                     formatter.dateFormat = "HH:mm"
                     let now = formatter.string(from: Date())
