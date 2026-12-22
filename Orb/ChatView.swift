@@ -381,7 +381,7 @@ struct ChatView: View {
         guard !message.isUser,
               let attributed = try? AttributedString(
                   markdown: message.text,
-                  options: .init(interpretedSyntax: .inlineOnlyMarkdown)
+                  options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
               ) else {
             return Text(message.text)
         }
