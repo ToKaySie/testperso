@@ -702,7 +702,11 @@ struct ChatView: View {
             }
         }
         .padding(4)
-        .glassEffect(.regular, in: .capsule)
+        .background {
+            Capsule()
+                .fill(.ultraThinMaterial)
+                .overlay(Capsule().strokeBorder(Color.orbSeparator.opacity(0.7), lineWidth: 0.5))
+        }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .animation(.snappy(duration: 0.18), value: canSend)
