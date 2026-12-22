@@ -239,6 +239,18 @@ enum OrbCalendar {
         return "\(Calendar.current.component(.day, from: dates[index]))"
     }
 
+    static func weekdayIndex(for date: Date) -> Int {
+        (Calendar.current.component(.weekday, from: date) + 5) % 7
+    }
+
+    static func fullDateLabel(for date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "fr_FR")
+        formatter.dateFormat = "EEEE d MMMM yyyy"
+        let label = formatter.string(from: date)
+        return label.prefix(1).uppercased() + label.dropFirst()
+    }
+
     static func fullDateLabel(for index: Int) -> String {
         let dates = weekDates
         guard index >= 0, index < dates.count else { return dayFullNames[index] }

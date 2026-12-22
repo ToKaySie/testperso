@@ -352,7 +352,7 @@ struct ChatView: View {
                     }
                 }
                 if !message.text.isEmpty && message.text != message.attachmentName {
-                    Text(message.text)
+                    messageTextView(message)
                 }
             }
             .font(.body)
@@ -373,6 +373,19 @@ struct ChatView: View {
             if !message.isUser && !selectionMode { Spacer(minLength: 46) }
         }
         .frame(maxWidth: .infinity)
+    }
+
+    /// Texte d'une bulle : Markdown interprété (gras, italique, code, liens)
+    /// pour les messages de l'agent ; texte brut pour l'utilisateur.
+    private func messageTextView(_ message: ChatMessage) -> Text {
+        guard !message.isUser,
+              let attributed = try? AttributedString(
+                  markdown: message.text,
+                  options: .init(interpretedSyntax: .inlineOnlyMarkdown)
+              ) else {
+            return Text(message.text)
+        }
+        return Text(attributed)
     }
 
     // MARK: - Visuels de pièces jointes

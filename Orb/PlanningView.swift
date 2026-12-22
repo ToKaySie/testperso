@@ -24,13 +24,15 @@ enum PlanningEditorItem: Identifiable {
 struct PlanningView: View {
     @ObservedObject var store: OrbPlanningStore
 
-    @State private var selectedDay: Int = OrbCalendar.todayIndex
+    @State private var selectedDate: Date = Calendar.current.startOfDay(for: Date())
+    @State private var showDatePicker = false
     @State private var subTab: Int = LaunchOptions.initialSubTab
     @State private var showSchedule: Bool = LaunchOptions.showScheduleInitial
     @State private var editorItem: PlanningEditorItem?
     @State private var showClearPlanningConfirm = false
 
-    private var today: Int { OrbCalendar.todayIndex }
+    private var selectedWeekday: Int { OrbCalendar.weekdayIndex(for: selectedDate) }
+    private var isTodaySelected: Bool { Calendar.current.isDateInToday(selectedDate) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -60,6 +62,21 @@ struct PlanningView: View {
         .background(Color.orbBackground.ignoresSafeArea())
         .sheet(item: $editorItem) { item in
             PlanningItemEditorSheet(item: item, store: store)
+        }
+        .sheet(isPresented: $showDatePicker) {
+            NavigationStack {
+                DatePicker("Choisir une date", selection: $selectedDate, displayedComponents: .date)
+                    .datePickerStyle(.graphical)
+                    .padding(.horizontal, 12)
+                    .navigationTitle("Aller à une date")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("OK") { showDatePicker = false }
+                        }
+                    }
+            }
+            .presentationDetents([.medium, .large])
         }
         .alert("Vider le planning ?", isPresented: $showClearPlanningConfirm) {
             Button("Tout effacer", role: .destructive) { store.clearAll() }
@@ -162,10 +179,11 @@ struct PlanningView: View {
     // MARK: - Navigation jour
 
     private var dayNavigation: some View {
-        HStack {
+        let calendar = Calendar.current
+        return HStack {
             OrbHeaderButton(systemName: "chevron.left") {
                 withAnimation(.snappy(duration: 0.2)) {
-                    selectedDay = (selectedDay + 6) % 7
+                    selectedDate = calendar.date(byAdding: .day, value: -1, to: selectedDate) ?? selectedDate
                 }
             }
             .accessibilityLabel("Jour précédent")
@@ -173,21 +191,38 @@ struct PlanningView: View {
             Spacer()
 
             VStack(spacing: 2) {
-                Text(OrbCalendar.fullDateLabel(for: selectedDay))
-                    .font(.headline)
-                    .contentTransition(.opacity)
-                if selectedDay == today {
+                Button {
+                    showDatePicker = true
+                } label: {
+                    Text(OrbCalendar.fullDateLabel(for: selectedDate))
+                        .font(.headline)
+                        .foregroundStyle(Color.orbText)
+                        .contentTransition(.opacity)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Choisir une date")
+                if isTodaySelected {
                     Text("Aujourd'hui")
                         .font(.caption)
                         .foregroundStyle(Color.orbSecondaryText)
+                } else {
+                    Button("Aujourd'hui") {
+                        withAnimation(.snappy(duration: 0.2)) {
+                            selectedDate = calendar.startOfDay(for: Date())
+                        }
+                    }
+                    .font(.caption)
+                    .foregroundStyle(Color.orbSecondaryText)
+                    .accessibilityLabel("Revenir à aujourd'hui")
                 }
             }
+            .animation(.snappy(duration: 0.2), value: selectedDate)
 
             Spacer()
 
             OrbHeaderButton(systemName: "chevron.right") {
                 withAnimation(.snappy(duration: 0.2)) {
-                    selectedDay = (selectedDay + 1) % 7
+                    selectedDate = calendar.date(byAdding: .day, value: 1, to: selectedDate) ?? selectedDate
                 }
             }
             .accessibilityLabel("Jour suivant")
@@ -198,7 +233,7 @@ struct PlanningView: View {
     // MARK: - Emploi du temps du jour (exclusivement quotidien)
 
     private var scheduleDaySection: some View {
-        let blocks = scheduleBlocks(for: selectedDay)
+        let blocks = scheduleBlocks(for: selectedWeekday)
         return VStack(alignment: .leading, spacing: 10) {
             Text("Emploi du temps")
                 .font(.title3.bold())
@@ -259,7 +294,7 @@ struct PlanningView: View {
     }
 
     private var homeworkDaySection: some View {
-        let items = store.tasks.filter { $0.dueWeekday == selectedDay }
+        let items = store.tasks.filter { $0.dueWeekday == selectedWeekday }
         return VStack(alignment: .leading, spacing: 10) {
             Text("Devoirs à rendre")
                 .font(.title3.bold())
@@ -381,7 +416,7 @@ struct PlanningView: View {
     // MARK: - Données
 
     private var todayTasks: [PlanEvent] {
-        store.events.filter { $0.repeatDaily || $0.weekday == selectedDay }
+        store.events.filter { $0.repeatDaily || $0.weekday == selectedWeekday }
             .sorted { $0.sortValue < $1.sortValue }
     }
 
