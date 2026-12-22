@@ -200,6 +200,7 @@ extension OrbPlatformClient {
 private struct PollResult: Decodable {
     let messages: [MailboxMessage]
     let cursor: Int
+    let typing: Bool?
 }
 
 /// Client de l'adaptateur de plateforme Hermes « orb » (plugin sur le VPS).
@@ -256,13 +257,16 @@ struct OrbPlatformClient: Sendable {
         }
     }
 
-    func pollMessages(after: Int, waitSeconds: Int = 20) async throws -> (messages: [MailboxMessage], cursor: Int) {
+    func pollMessages(after: Int, waitSeconds: Int = 20, typing: Bool? = nil) async throws -> (messages: [MailboxMessage], cursor: Int, typing: Bool?) {
         var components = URLComponents(url: baseURL.appendingPathComponent("orb/messages"), resolvingAgainstBaseURL: false)
         components?.queryItems = [
             URLQueryItem(name: "chat_id", value: "nathan"),
             URLQueryItem(name: "after", value: String(after)),
             URLQueryItem(name: "wait", value: String(waitSeconds))
         ]
+        if let typing {
+            components?.queryItems?.append(URLQueryItem(name: "typing", value: typing ? "1" : "0"))
+        }
         guard let url = components?.url else { throw HermesError.invalidBaseURL }
         var request = URLRequest(url: url)
         request.timeoutInterval = TimeInterval(waitSeconds + 15)
@@ -274,7 +278,7 @@ struct OrbPlatformClient: Sendable {
         }
         guard http.statusCode == 200 else { throw HermesError.badStatus(http.statusCode) }
         let result = try JSONDecoder().decode(PollResult.self, from: data)
-        return (result.messages, result.cursor)
+        return (result.messages, result.cursor, result.typing)
     }
 
     func ack(after: Int) async {

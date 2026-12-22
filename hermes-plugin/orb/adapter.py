@@ -28,11 +28,6 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-try:
-    import fcntl
-except ImportError:  # pragma: no cover - Windows/dev only
-    fcntl = None  # type: ignore[assignment]
-
 from gateway.config import Platform, PlatformConfig
 from gateway.platforms._shared import extra_or_secret, get_scoped_secret, seed_extra_from_env
 from gateway.platforms.base import BasePlatformAdapter, SendResult
@@ -41,122 +36,27 @@ from gateway.platforms.event import MessageEvent, MessageType
 try:
     from .hermes_models import list_models as _list_models
     from .hermes_models import set_model as _set_model
+    from .outbox import MailboxStore, default_mailbox_path, split_bubbles
     from .planning_store import default_planning_store
     from .vault_bridge import list_entries as vault_list_entries
     from .vault_bridge import sync_entries as vault_sync_entries
 except ImportError:  # chargé comme fichier simple dans les tests
     from hermes_models import list_models as _list_models
     from hermes_models import set_model as _set_model
+    from outbox import MailboxStore, default_mailbox_path, split_bubbles
     from planning_store import default_planning_store
     from vault_bridge import list_entries as vault_list_entries
     from vault_bridge import sync_entries as vault_sync_entries
 
 _DEFAULT_CHAT_ID = "nathan"
 _DEFAULT_USER_ID = "nathan"
-_MAX_QUEUED = 500
-_LOCK_SUFFIX = ".lock"
-
-
-def _default_mailbox_path() -> Path:
-    raw = os.environ.get("ORB_MAILBOX_PATH", "").strip()
-    if raw:
-        return Path(raw)
-    return Path(__file__).resolve().parent / "mailbox.json"
-
-
-class _FileLock:
-    def __init__(self, path: Path):
-        self._lock_path = path.with_suffix(path.suffix + _LOCK_SUFFIX)
-        self._handle = None
-
-    def __enter__(self):
-        if fcntl is not None:
-            self._lock_path.parent.mkdir(parents=True, exist_ok=True)
-            self._handle = open(self._lock_path, "a+")
-            fcntl.flock(self._handle.fileno(), fcntl.LOCK_EX)
-        return self
-
-    def __exit__(self, *exc):
-        if self._handle is not None:
-            try:
-                fcntl.flock(self._handle.fileno(), fcntl.LOCK_UN)
-            finally:
-                self._handle.close()
-                self._handle = None
-        return False
-
-
-class MailboxStore:
-    """File persistée des messages sortants (réponses agent + livraisons cron)."""
-
-    def __init__(self, path: Path):
-        self.path = path
-
-    def _read_unlocked(self) -> dict[str, Any]:
-        try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-            if isinstance(data, dict) and isinstance(data.get("messages"), list):
-                data.setdefault("next_seq", 1)
-                return data
-        except (OSError, ValueError):
-            pass
-        return {"next_seq": 1, "messages": []}
-
-    def _write_unlocked(self, data: dict[str, Any]) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-        tmp.replace(self.path)
-
-    def append(
-        self,
-        chat_id: str,
-        text: str,
-        kind: str = "text",
-        reply_to: str | None = None,
-        attachments: list[dict[str, Any]] | None = None,
-    ) -> dict[str, Any]:
-        with _FileLock(self.path):
-            data = self._read_unlocked()
-            seq = int(data.get("next_seq", 1))
-            item = {
-                "seq": seq,
-                "id": seq,
-                "chat_id": chat_id,
-                "text": text,
-                "kind": kind,
-                "reply_to": reply_to,
-                "created_at": time.time(),
-            }
-            if attachments:
-                item["attachments"] = attachments
-            messages = list(data["messages"]) + [item]
-            data["messages"] = messages[-_MAX_QUEUED:]
-            data["next_seq"] = seq + 1
-            self._write_unlocked(data)
-            return item
-
-    def fetch(self, chat_id: str, after: int = 0) -> tuple[list[dict[str, Any]], int]:
-        with _FileLock(self.path):
-            data = self._read_unlocked()
-        items = [
-            m for m in data["messages"]
-            if int(m.get("seq", 0)) > after and str(m.get("chat_id", "")) == chat_id
-        ]
-        cursor = int(items[-1]["seq"]) if items else after
-        return items, cursor
-
-    def ack(self, after: int) -> None:
-        with _FileLock(self.path):
-            data = self._read_unlocked()
-            data["messages"] = [m for m in data["messages"] if int(m.get("seq", 0)) > after]
-            self._write_unlocked(data)
+_TYPING_TTL = 8.0
 
 
 def _mailbox_from_config(pconfig: Any) -> MailboxStore:
     extra = getattr(pconfig, "extra", None) or {}
     raw = str(extra.get("mailbox_path") or "").strip() if isinstance(extra, dict) else ""
-    return MailboxStore(Path(raw) if raw else _default_mailbox_path())
+    return MailboxStore(Path(raw) if raw else default_mailbox_path())
 
 
 async def _standalone_send(pconfig, chat_id, message, *, thread_id=None, media_files=None, force_document=False, **_kw):
@@ -407,6 +307,7 @@ class OrbAdapter(BasePlatformAdapter):
         self.planning = default_planning_store()
         self._runner = None
         self._site = None
+        self._typing: dict[str, float] = {}
 
     # -- cycle de vie -----------------------------------------------------
 
@@ -447,14 +348,26 @@ class OrbAdapter(BasePlatformAdapter):
         if content is None or str(content).strip() == "":
             return SendResult(success=False, message_id=None, error="empty message")
         clean_text, attachments = _collect_outgoing_attachments(str(content), metadata)
-        item = self.store.append(
-            str(chat_id),
-            clean_text,
-            kind="text",
-            reply_to=str(reply_to) if reply_to else None,
-            attachments=attachments or None,
-        )
+        bubbles = split_bubbles(clean_text) or [""]
+        for index, bubble in enumerate(bubbles):
+            item = self.store.append(
+                str(chat_id),
+                bubble,
+                kind="text",
+                reply_to=str(reply_to) if reply_to else None,
+                attachments=(attachments or None) if index == len(bubbles) - 1 else None,
+            )
         return SendResult(success=True, message_id=str(item["seq"]))
+
+    # Le gateway rappelle send_typing toutes les quelques secondes pendant qu'il travaille.
+    async def send_typing(self, chat_id, *args, **kwargs):
+        self._typing[str(chat_id)] = time.time()
+
+    async def stop_typing(self, chat_id, *args, **kwargs):
+        self._typing.pop(str(chat_id), None)
+
+    def _is_typing(self, chat_id: str) -> bool:
+        return time.time() - self._typing.get(chat_id, 0.0) < _TYPING_TTL
 
     async def get_chat_info(self, chat_id):
         return {"name": "Orb", "type": "dm"}
@@ -523,6 +436,7 @@ class OrbAdapter(BasePlatformAdapter):
         if saved:
             _attach_media_files(event_kwargs, saved)
         event = MessageEvent(**event_kwargs)
+        await self.send_typing(chat_id)
         try:
             await self.handle_message(event)
         except Exception as exc:  # noqa: BLE001
@@ -546,11 +460,14 @@ class OrbAdapter(BasePlatformAdapter):
             wait = 0.0
         wait = max(0.0, min(wait, 25.0))
 
+        known = request.query.get("typing")
         deadline = time.time() + wait
         while True:
             items, cursor = self.store.fetch(chat_id, after)
-            if items or time.time() >= deadline:
-                return web.json_response({"messages": items, "cursor": cursor})
+            typing = self._is_typing(chat_id)
+            changed = known in ("0", "1") and typing != (known == "1")
+            if items or changed or time.time() >= deadline:
+                return web.json_response({"messages": items, "cursor": cursor, "typing": typing})
             await asyncio.sleep(0.5)
 
     async def _handle_ack(self, request):
@@ -688,13 +605,19 @@ def register(ctx):
         allow_all_env="ORB_ALLOW_ALL_USERS",
         max_message_length=4000,
         platform_hint=(
-            "Tu réponds dans Orb, l'application iPhone personnelle de Nathan : "
-            "messagerie minimaliste style iMessage, en français, claire et concise. "
-            "Les résultats de cron livrés ici sont pour lui. "
-            "Pour lui envoyer un fichier visible dans la conversation, dépose-le dans "
-            "~/.hermes/orb/attachments/ et mentionne son chemin absolu dans ta réponse : "
-            "il sera joint automatiquement à ton message. "
-            "Les modèles/providers visibles dans son profil viennent de GET /orb/models."
+            "Tu discutes par SMS avec Nathan dans Orb, son app iPhone. En français, tutoiement. "
+            "STYLE : messages très courts, une à deux phrases, comme un SMS. Pas de titres, de tableaux, "
+            "de gras, de préambule ni de récapitulatif. Plusieurs idées = plusieurs paragraphes courts "
+            "séparés par une ligne vide (chaque paragraphe devient une bulle). "
+            "SUIVI DE TÂCHE (obligatoire) : dès qu'une demande nécessite un outil, envoie d'abord avec "
+            "orb_update une phrase disant ce que tu vas faire. Pendant la tâche, renvoie un orb_update à "
+            "chaque étape marquante, chaque découverte utile, chaque blocage et avant toute action longue. "
+            "Ne reste jamais silencieux pendant plusieurs actions. N'écris pas de texte à côté de tes "
+            "appels d'outils : le suivi passe par orb_update. La réponse finale donne seulement le "
+            "résultat, sans répéter les points déjà envoyés. Pour une question simple, réponds "
+            "directement sans orb_update. "
+            "FICHIERS : pour en envoyer un, dépose-le dans ~/.hermes/orb/attachments/ et mentionne son "
+            "chemin absolu dans ta réponse finale : il sera joint automatiquement."
         ),
         emoji="✨",
     )

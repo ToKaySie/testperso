@@ -21,6 +21,11 @@ public, sur l'IP WireGuard, ou via un tunnel sortant) :
 | `GET /orb/vault` | Accès gérés par Orb relus depuis le vault Hermes local |
 | `PUT /orb/vault` | Réconcilie les accès Orb dans le vault Hermes local |
 
+**Style SMS et suivi (v1.5.0)** : l'agent répond en messages courts (les paragraphes
+deviennent des bulles séparées) et tient Nathan au courant pendant une tâche avec
+l'outil `orb_update` (toolset `orb_planning`). Le long-poll renvoie aussi `typing`
+pour que l'app garde les points tant que l'agent travaille.
+
 Authentification : `Authorization: Bearer <ORB_TOKEN>` sur toutes les routes.
 
 La mailbox (`mailbox.json`, à côté de `adapter.py`, surchargeable via

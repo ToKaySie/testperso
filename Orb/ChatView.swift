@@ -44,6 +44,8 @@ struct ChatView: View {
     @State private var isAgentTyping: Bool = LaunchOptions.typingInitial
     @State private var mailboxCursor: Int = UserDefaults.standard.integer(forKey: "orbMailboxCursor")
     @State private var chatGeneration = 0
+    @State private var serverTyping: Bool?
+    @State private var isOffline = false
     @State private var selectionMode = false
     @State private var selectedIDs: Set<UUID> = []
     @State private var pendingAttachments: [PendingAttachment] = []
@@ -213,7 +215,7 @@ struct ChatView: View {
                         Text(displayName)
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Color.orbText)
-                        Text(isAgentTyping ? "écrit…" : "en ligne")
+                        Text(isAgentTyping ? "écrit…" : (isOffline ? "hors ligne" : "en ligne"))
                             .font(.caption2)
                             .foregroundStyle(Color.orbSecondaryText)
                             .contentTransition(.opacity)
@@ -656,57 +658,58 @@ struct ChatView: View {
     }
 
     private var inputBar: some View {
-        HStack(alignment: .bottom, spacing: 8) {
-            Button {
-                showPhotoPicker = true
-            } label: {
-                Image(systemName: "paperclip")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Color.orbText)
-                    .frame(width: 34, height: 34)
-            }
-            .buttonStyle(.glass)
-            .buttonBorderShape(.circle)
-            .accessibilityLabel("Joindre une photo")
-
-            Button {
-                showDocumentPicker = true
-            } label: {
-                Image(systemName: "doc.badge.plus")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Color.orbText)
-                    .frame(width: 34, height: 34)
-            }
-            .buttonStyle(.glass)
-            .buttonBorderShape(.circle)
-            .accessibilityLabel("Joindre un document")
+        HStack(spacing: 4) {
+            OrbMenuButton(
+                systemName: "paperclip",
+                menu: attachmentMenu,
+                accessibilityTitle: "Joindre",
+                size: 36,
+                isGlass: false
+            )
+            .frame(width: 36, height: 36)
 
             TextField("Message à \(displayName)…", text: $draft)
                 .focused($inputFocused)
                 .submitLabel(.send)
                 .onSubmit { send() }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 11)
-                .background {
-                    Capsule()
-                        .fill(.ultraThinMaterial)
-                        .overlay(Capsule().strokeBorder(Color.orbSeparator.opacity(0.7), lineWidth: 0.5))
+                .frame(minHeight: 36)
+
+            if canSend {
+                Button(action: send) {
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(Color.orbBubbleUserText)
+                        .frame(width: 32, height: 32)
+                        .background(Color.orbBubbleUser, in: Circle())
                 }
-            Button(action: send) {
-                Image(systemName: "arrow.up")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(Color.orbText)
-                    .frame(width: 34, height: 34)
+                .buttonStyle(.plain)
+                .padding(.trailing, 2)
+                .transition(.scale.combined(with: .opacity))
+                .accessibilityLabel("Envoyer")
             }
-            .buttonStyle(.glass)
-            .buttonBorderShape(.circle)
-            .disabled(!canSend)
-            .opacity(canSend ? 1 : 0.45)
-            .accessibilityLabel("Envoyer")
         }
-        .padding(.horizontal, 14)
-        .padding(.top, 6)
-        .padding(.bottom, 6)
+        .padding(4)
+        .glassEffect(.regular, in: .capsule)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .animation(.snappy(duration: 0.18), value: canSend)
+    }
+
+    private var attachmentMenu: UIMenu {
+        UIMenu(children: [
+            UIAction(
+                title: "Photothèque",
+                image: UIImage(systemName: "photo.on.rectangle")
+            ) { _ in
+                showPhotoPicker = true
+            },
+            UIAction(
+                title: "Choisir un fichier",
+                image: UIImage(systemName: "folder")
+            ) { _ in
+                showDocumentPicker = true
+            }
+        ])
     }
 
     private func scrollToBottom(_ proxy: ScrollViewProxy, animated: Bool) {
@@ -846,7 +849,7 @@ struct ChatView: View {
         }
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 180_000_000_000)
-            if isAgentTyping && messages.count == sentCount {
+            if serverTyping == nil && isAgentTyping && messages.count == sentCount {
                 isAgentTyping = false
             }
         }
@@ -895,7 +898,8 @@ struct ChatView: View {
             let generation = chatGeneration
             let wasPurging = isPurgingMailbox
             do {
-                let result = try await client.pollMessages(after: mailboxCursor, waitSeconds: 20)
+                let result = try await client.pollMessages(after: mailboxCursor, waitSeconds: 20, typing: serverTyping)
+                isOffline = false
                 if generation != chatGeneration || wasPurging || isPurgingMailbox {
                     // La conversation a été vidée pendant le long-poll : on jette
                     // les messages de l'ancienne génération et on acquitte.
@@ -917,13 +921,21 @@ struct ChatView: View {
                         mailboxCursor = result.cursor
                         UserDefaults.standard.set(mailboxCursor, forKey: "orbMailboxCursor")
                     }
-                    isAgentTyping = false
+                    isAgentTyping = result.typing ?? false
                     await client.ack(after: mailboxCursor)
-                } else if result.cursor > mailboxCursor {
-                    mailboxCursor = result.cursor
-                    UserDefaults.standard.set(mailboxCursor, forKey: "orbMailboxCursor")
+                } else {
+                    if result.cursor > mailboxCursor {
+                        mailboxCursor = result.cursor
+                        UserDefaults.standard.set(mailboxCursor, forKey: "orbMailboxCursor")
+                    }
+                    // Sans changement côté serveur, on garde les points affichés à l'envoi.
+                    if let typing = result.typing, typing || serverTyping == true {
+                        isAgentTyping = typing
+                    }
                 }
+                serverTyping = result.typing
             } catch {
+                if !Task.isCancelled { isOffline = true }
                 try? await Task.sleep(nanoseconds: 3_000_000_000)
             }
         }
@@ -1082,33 +1094,24 @@ struct DocumentPicker: UIViewControllerRepresentable {
     }
 }
 
-/// Bulle de frappe style Apple : les 3 points rebondissent l'un après l'autre,
-/// seul le point actif change d'opacité/teinte, ombre plus marquée que les messages.
+/// Bulle de frappe façon Messages : trois petits points dont l'opacité pulse en décalé.
 struct TypingBubble: View {
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { context in
-            let cycle = 0.90
-            let step = cycle / 3.0
-            let t = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: cycle)
-            let active = min(2, Int(t / step))
-            let progress = (t - Double(active) * step) / step
-            let lift = sin(progress * .pi)
-
-            HStack(spacing: 6) {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+            let time = context.date.timeIntervalSinceReferenceDate
+            HStack(spacing: 4) {
                 ForEach(0..<3, id: \.self) { index in
-                    let isActive = index == active
+                    let phase = (time / 1.2 - Double(index) * 0.16).truncatingRemainder(dividingBy: 1)
+                    let pulse = phase < 0.5 ? sin(phase * 2 * .pi) : 0
                     Circle()
-                        .fill(isActive ? Color.orbText : Color.orbSecondaryText)
-                        .frame(width: 8, height: 8)
-                        .opacity(isActive ? 0.35 + 0.65 * lift : 0.32)
-                        .offset(y: isActive ? -4.5 * lift : 0)
-                        .scaleEffect(isActive ? 1.0 + 0.18 * lift : 1.0)
+                        .fill(Color.orbSecondaryText)
+                        .frame(width: 7, height: 7)
+                        .opacity(0.35 + 0.4 * pulse)
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 14)
             .padding(.vertical, 13)
-            .background(Color.orbBubbleAgent, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .shadow(color: Color.orbText.opacity(0.30), radius: 9, x: 0, y: 5)
+            .background(Color.orbBubbleAgent, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .accessibilityLabel("Orb est en train d'écrire")
     }

@@ -113,10 +113,12 @@ struct OrbMenuButton: UIViewRepresentable {
     let menu: UIMenu
     var accessibilityTitle: String = "Options"
     var size: CGFloat = 44
+    var isGlass = true
 
     func makeUIView(context: Context) -> UIButton {
         let button = OrbHitTargetButton(type: .system)
-        var config = UIButton.Configuration.glass()
+        var config = isGlass ? UIButton.Configuration.glass() : UIButton.Configuration.plain()
+        if !isGlass { button.hitInset = 4 }
         let symbol = UIImage.SymbolConfiguration(pointSize: size * 0.42, weight: .semibold)
         config.image = UIImage(systemName: systemName, withConfiguration: symbol)
         config.baseForegroundColor = UIColor { traits in
@@ -125,10 +127,12 @@ struct OrbMenuButton: UIViewRepresentable {
             }
             return UIColor(red: 0.16, green: 0.16, blue: 0.18, alpha: 1)
         }
-        config.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 10, bottom: 10, trailing: 10)
+        let inset: CGFloat = isGlass ? 10 : 6
+        config.contentInsets = NSDirectionalEdgeInsets(top: inset, leading: inset, bottom: inset, trailing: inset)
         config.cornerStyle = .capsule
         button.configuration = config
         button.showsMenuAsPrimaryAction = true
+        button.preferredMenuElementOrder = .fixed
         button.menu = menu
         button.accessibilityLabel = accessibilityTitle
         button.setContentHuggingPriority(.required, for: .horizontal)

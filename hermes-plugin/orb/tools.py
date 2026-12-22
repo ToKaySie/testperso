@@ -8,14 +8,18 @@ et des tâches ; l'app Orb se synchronise automatiquement via /orb/planning.
 from __future__ import annotations
 
 import json
+import os
 from typing import Any, Callable
 
 try:
+    from .outbox import MailboxStore, default_mailbox_path
     from .planning_store import default_planning_store
 except ImportError:  # pragma: no cover
+    from outbox import MailboxStore, default_mailbox_path
     from planning_store import default_planning_store
 
 TOOL_NAMES = [
+    "orb_update",
     "orb_planning_get",
     "orb_planning_add_event",
     "orb_planning_update_event",
@@ -77,6 +81,15 @@ def _args(args: dict[str, Any] | None, kwargs: dict[str, Any]) -> dict[str, Any]
     merged = dict(args or {})
     merged.update(kwargs)
     return merged
+
+
+def _handle_orb_update(args: dict[str, Any], **kwargs: Any) -> str:
+    message = str((args or {}).get("message") or kwargs.get("message") or "").strip()
+    if not message:
+        return _json({"success": False, "error": "message requis"})
+    chat_id = os.environ.get("ORB_HOME_CHANNEL", "").strip() or "nathan"
+    MailboxStore(default_mailbox_path()).append(chat_id, message[:500])
+    return _json({"success": True})
 
 
 def _handle_get(args: dict[str, Any], **kwargs: Any) -> str:
@@ -194,6 +207,7 @@ def _handle_delete_task(args: dict[str, Any], **kwargs: Any) -> str:
 
 def _registrations() -> list[tuple[str, str, dict[str, Any], Callable[..., str]]]:
     return [
+        ("orb_update", "Envoyer à Nathan un SMS de suivi pendant une tâche.", _schema("Envoie immédiatement à Nathan, dans son app Orb, un court message de suivi (ce que tu vas faire, ce que tu as trouvé, un blocage) pendant que tu continues à travailler. À utiliser depuis une conversation Orb. Ne pas y mettre la réponse finale.", {"message": {"type": "string", "description": "Une phrase courte, style SMS"}}, ["message"]), _handle_orb_update),
         ("orb_planning_get", "Lire tout le planning Orb (événements, emploi du temps, tâches).", _schema("Retourne le planning Orb complet au format JSON."), _handle_get),
         ("orb_planning_add_event", "Ajouter un événement au planning Orb.", _schema("Ajoute un événement (rendez-vous, rappel, activité) au planning Orb.", _EVENT_PROPS, ["title"]), _handle_add_event),
         ("orb_planning_update_event", "Modifier un événement du planning Orb.", _schema("Modifie un événement existant du planning Orb.", {"id": {"type": "string", **_EVENT_PROPS["title"]}, **{k: v for k, v in _EVENT_PROPS.items() if k != "title"}}, ["id"]), _handle_update_event),
